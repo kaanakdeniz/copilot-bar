@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestTextScale, parseDecimal, storedAllowance } from "./settingsModel";
+import { isLocaleCode, localeInUse, nearestTextScale, parseDecimal, storedAllowance } from "./settingsModel";
 
 describe("parseDecimal", () => {
   it("accepts whole numbers and up to two decimals", () => {
@@ -35,5 +35,26 @@ describe("storedAllowance", () => {
     expect(storedAllowance(0)).toBe("");
     expect(storedAllowance(300)).toBe("300");
     expect(storedAllowance(12.5)).toBe("12.5");
+  });
+});
+
+describe("Locale", () => {
+  it("uses the macOS region locale for system", () => {
+    expect(localeInUse("system", "tr-TR")).toBe("tr-TR");
+  });
+  it("uses a chosen locale code over the region", () => {
+    expect(localeInUse("de-DE", "tr-TR")).toBe("de-DE");
+  });
+  it("falls back to the region when the code is not valid", () => {
+    expect(localeInUse("not a locale", "tr-TR")).toBe("tr-TR");
+    expect(localeInUse("", "tr-TR")).toBe("tr-TR");
+  });
+  it("falls back to en-US when the region locale is missing or not valid", () => {
+    expect(localeInUse("system", "")).toBe("en-US");
+    expect(localeInUse("system", undefined)).toBe("en-US");
+  });
+  it("accepts locale codes the platform knows and rejects others", () => {
+    for (const code of ["tr-TR", "en-US", "pt-BR", "ja", "zh-Hant-TW"]) expect(isLocaleCode(code)).toBe(true);
+    for (const code of ["", "system", "Turkish", "tr_TR", "en-US; x"]) expect(isLocaleCode(code)).toBe(false);
   });
 });

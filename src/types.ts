@@ -95,6 +95,8 @@ export interface Settings {
   palette: "default" | "colorblind";
   hotkey: string;
   autoUpdateCheck: boolean;
+  /** "system" or a locale code such as tr-TR. */
+  locale: string;
 }
 
 export type Tab = "overview" | "models" | "projects" | "settings";
@@ -144,4 +146,6 @@ export interface Snapshot {
   settings: Settings;
   status: Status;
   now: number;
+  /** The locale the macOS region setting means, such as tr-TR. */
+  systemLocale: string;
 }

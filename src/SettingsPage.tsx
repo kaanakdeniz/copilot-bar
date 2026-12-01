@@ -189,7 +189,7 @@ export default function SettingsPage({ snap, update, refresh, busy, refreshFaile
             <Setting title="When Used reaches" help="Percent of the Allowance.">
               <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}>
                 {n.thresholds.map((t) => (
-                  <span key={t} className="pill">{t}%<button aria-label={`Remove ${t}%`} onClick={() => update({ notifications: { ...n, thresholds: n.thresholds.filter((x) => x !== t) } })}>×</button></span>
+                  <span key={t} className="pill">{f.pct(t / 100)}<button aria-label={`Remove ${f.pct(t / 100)}`} onClick={() => update({ notifications: { ...n, thresholds: n.thresholds.filter((x) => x !== t) } })}>×</button></span>
                 ))}
                 <input className="field num" style={{ width: 56 }} placeholder="%" value={threshold} onChange={(e) => setThreshold(e.target.value.replace(/\D/g, ""))}
                   onKeyDown={(e) => e.key === "Enter" && addThreshold()} aria-label="New threshold in percent" />
