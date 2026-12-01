@@ -38,8 +38,16 @@ _Avoid_: month, billing month, billing period
 
 ## Pace
 
+**Pace Days**:
+The days of the Cycle that the Allowance is spread over: every day, or only Workdays. Workdays is the default. Spending on any day counts toward Used; Pace Days only decide which days share out the Allowance.
+_Avoid_: period, mode, month
+
+**Workday**:
+A local day of the week the user works on, Monday to Friday unless they choose other days. Public holidays are not taken into account.
+_Avoid_: business day, weekday, working day
+
 **Even Pace**:
-The amount the user would have spent by now if they spent the Allowance evenly across the Cycle.
+The amount the user would have spent by the end of today if they spent the Allowance evenly across the Pace Days of the Cycle. It grows by one day's share at the start of each Pace Day and stays the same on other days.
 _Avoid_: expected, target, ideal
 
 **Pace Status**:
@@ -47,7 +55,7 @@ Where the user's spending stands against Even Pace: **Under**, **On Pace** (with
 _Avoid_: behind (use Under), used up / over (use Exhausted)
 
 **Daily Budget**:
-How much AIC the user can spend today and still stay within the Allowance: what was left at the start of today, divided evenly over today and the remaining days of the Cycle.
+How much AIC the user can spend today and still stay within the Allowance: what was left at the start of today, divided evenly over today and the remaining Pace Days of the Cycle.
 _Avoid_: today's share, can spend per day, daily allowance
 
 ## Usage
