@@ -106,6 +106,15 @@ export const monthName = (ts: number) => dateFormat("monthName", { month: "long"
 export const time = (ts: number) => dateFormat("time", { hour: "2-digit", minute: "2-digit" }).format(ts);
 export const weekdayTime = (ts: number) => dateFormat("weekdayTime", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(ts);
 
+const SAMPLE_AIC = 1234.56;
+
+/** A sample AIC number and date in `tag`, such as "1.234,56 · 1 Ara 2026", without changing the locale in use. */
+export function localeSample(tag: string, ts: number): string {
+  const number = new Intl.NumberFormat(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(SAMPLE_AIC);
+  const date = new Intl.DateTimeFormat(tag, { day: "numeric", month: "short", year: "numeric" }).format(ts);
+  return `${number} · ${date}`;
+}
+
 const MINUTE_S = 60;
 const HOUR_S = 3_600;
 const DAY_H = 24;

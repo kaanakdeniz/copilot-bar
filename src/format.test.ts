@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ago, aic, axisValue, cellAic, count, longDate, monthDay, monthName, pct, resetDay, setLocale, short, time, tokens, weekdayDate } from "./format";
+import { ago, aic, axisValue, cellAic, count, localeSample, longDate, monthDay, monthName, pct, resetDay, setLocale, short, time, tokens, weekdayDate } from "./format";
 
 beforeEach(() => setLocale("en-US"));
 
@@ -155,5 +155,17 @@ describe("the configured locale", () => {
     expect(weekdayDate(local)).toBe("Tue, Dec 1");
     expect(longDate(local)).toBe("Tuesday, Dec 1");
     expect(time(local)).toBe("09:05 AM");
+  });
+});
+
+describe("Locale sample", () => {
+  const dec1 = new Date(2026, 11, 1, 12).getTime();
+  it("shows a sample AIC number and a date in the given locale", () => {
+    expect(localeSample("tr-TR", dec1)).toBe("1.234,56 · 1 Ara 2026");
+    expect(localeSample("en-US", dec1)).toBe("1,234.56 · Dec 1, 2026");
+  });
+  it("leaves the locale in use alone", () => {
+    localeSample("de-DE", dec1);
+    expect(aic(10500)).toBe("10,500");
   });
 });
