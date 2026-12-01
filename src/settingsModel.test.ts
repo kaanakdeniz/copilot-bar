@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nearestTextScale, parseDecimal, storedAllowance } from "./settingsModel";
+import { chooseLocale, isLocaleCode, LOCALE_CHOICES, localeInUse, nearestTextScale, pickedLocale, parseDecimal, storedAllowance } from "./settingsModel";
 
 describe("parseDecimal", () => {
   it("accepts whole numbers and up to two decimals", () => {
@@ -35,5 +35,51 @@ describe("storedAllowance", () => {
     expect(storedAllowance(0)).toBe("");
     expect(storedAllowance(300)).toBe("300");
     expect(storedAllowance(12.5)).toBe("12.5");
+  });
+});
+
+describe("Locale", () => {
+  it("uses the macOS region locale for system", () => {
+    expect(localeInUse("system", "tr-TR")).toBe("tr-TR");
+  });
+  it("uses a chosen locale code over the region", () => {
+    expect(localeInUse("de-DE", "tr-TR")).toBe("de-DE");
+  });
+  it("falls back to the region when the code is not valid", () => {
+    expect(localeInUse("not a locale", "tr-TR")).toBe("tr-TR");
+    expect(localeInUse("", "tr-TR")).toBe("tr-TR");
+  });
+  it("falls back to en-US when the region locale is missing or not valid", () => {
+    expect(localeInUse("system", "")).toBe("en-US");
+    expect(localeInUse("system", undefined)).toBe("en-US");
+  });
+  it("accepts locale codes the platform knows and rejects others", () => {
+    for (const code of ["tr-TR", "en-US", "pt-BR", "ja", "zh-Hant-TW"]) expect(isLocaleCode(code)).toBe(true);
+    for (const code of ["", "system", "Turkish", "tr_TR", "en-US; x"]) expect(isLocaleCode(code)).toBe(false);
+  });
+});
+
+describe("Locale picker", () => {
+  it("offers System, the six listed locales and Custom", () => {
+    expect(LOCALE_CHOICES).toEqual(["system", "en-US", "en-GB", "tr-TR", "de-DE", "fr-FR", "ja-JP", "custom"]);
+  });
+  it("saves a locale chosen from the list", () => {
+    expect(chooseLocale("de-DE", "")).toEqual({ locale: "de-DE" });
+    expect(chooseLocale("system", "")).toEqual({ locale: "system" });
+  });
+  it("saves a valid custom code, trimmed and in canonical form", () => {
+    expect(chooseLocale("custom", " pt-br ")).toEqual({ locale: "pt-BR" });
+  });
+  it("does not save a custom code the platform doesn't recognise, and says why", () => {
+    for (const code of ["", "Turkish", "tr_TR", "xx-XX", "en-US; x"]) {
+      const choice = chooseLocale("custom", code);
+      expect(choice, code).not.toHaveProperty("locale");
+      expect(choice).toHaveProperty("error", expect.stringMatching(/locale code/));
+    }
+  });
+  it("shows a stored Locale as its list entry, or as Custom when it isn't listed", () => {
+    expect(pickedLocale("system")).toBe("system");
+    expect(pickedLocale("ja-JP")).toBe("ja-JP");
+    expect(pickedLocale("pt-BR")).toBe("custom");
   });
 });

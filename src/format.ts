@@ -4,16 +4,31 @@ const SUB_CENT = 0.01;
 const THOUSAND = 1_000;
 const CELL_THOUSANDS_DIGITS = 1;
 
-const formatters = new Map<string, Intl.NumberFormat>();
-function formatter(min: number, max: number): Intl.NumberFormat {
-  const key = `${min}:${max}`;
+const FALLBACK_LOCALE = "en-US";
+
+let locale = FALLBACK_LOCALE;
+const formatters = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+
+/** Sets the one locale every number and date is formatted with. */
+export function setLocale(tag: string): void {
+  if (tag === locale) return;
+  locale = tag;
+  formatters.clear();
+}
+
+function cached<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: string, make: () => T): T {
   let f = formatters.get(key);
   if (!f) {
-    f = new Intl.NumberFormat(undefined, { minimumFractionDigits: min, maximumFractionDigits: max });
+    f = make();
     formatters.set(key, f);
   }
-  return f;
+  return f as T;
 }
+
+const formatter = (min: number, max: number) =>
+  cached(`n:${min}:${max}`, () => new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max }));
+const percent = () => cached("pct", () => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }));
+const dateFormat = (name: string, options: Intl.DateTimeFormatOptions) => cached(`d:${name}`, () => new Intl.DateTimeFormat(locale, options));
 const fixed = (v: number, digits: number) => formatter(digits, digits).format(v);
 const trimmed = (v: number, digits: number) => formatter(0, digits).format(v);
 const roundTo = (v: number, digits: number) => { const scale = 10 ** digits; return Math.round(v * scale) / scale; };
@@ -71,10 +86,10 @@ export function axisValue(v: number, step: number, m: Metric): string {
   const digits = Math.min(2, Math.max(1, Math.ceil(-Math.log10(step))));
   return fixed(v, digits);
 }
-export const pct = (v: number) => `${Math.round(v * 100)}%`;
+export const pct = (v: number) => percent().format(v);
 export const plural = (n: number, w: string) => `${count(n)} ${w}${n === 1 ? "" : "s"}`;
 
-export const resetDay = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+export const resetDay = (ts: number) => dateFormat("resetDay", { month: "short", day: "numeric", timeZone: "UTC" }).format(ts);
 
 export function niceScale(max: number, ticks = 3): { max: number; step: number } {
   if (!(max > 0)) return { max: 1, step: 0.5 };
@@ -84,11 +99,22 @@ export function niceScale(max: number, ticks = 3): { max: number; step: number }
   return { max: Math.ceil(max / step) * step, step };
 }
 
-export const monthDay = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-export const weekday = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "short" });
-export const weekdayDate = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-export const longDate = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-export const monthName = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "long" });
+export const monthDay = (ts: number) => dateFormat("monthDay", { month: "short", day: "numeric" }).format(ts);
+export const weekday = (ts: number) => dateFormat("weekday", { weekday: "short" }).format(ts);
+export const weekdayDate = (ts: number) => dateFormat("weekdayDate", { weekday: "short", month: "short", day: "numeric" }).format(ts);
+export const longDate = (ts: number) => dateFormat("longDate", { weekday: "long", month: "short", day: "numeric" }).format(ts);
+export const monthName = (ts: number) => dateFormat("monthName", { month: "long" }).format(ts);
+export const time = (ts: number) => dateFormat("time", { hour: "2-digit", minute: "2-digit" }).format(ts);
+export const weekdayTime = (ts: number) => dateFormat("weekdayTime", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(ts);
+
+const SAMPLE_AIC = 1234.56;
+
+/** A sample AIC number and date in `tag`, such as "1.234,56 · 1 Ara 2026", without changing the locale in use. */
+export function localeSample(tag: string, ts: number): string {
+  const number = new Intl.NumberFormat(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(SAMPLE_AIC);
+  const date = new Intl.DateTimeFormat(tag, { day: "numeric", month: "short", year: "numeric" }).format(ts);
+  return `${number} · ${date}`;
+}
 
 const MINUTE_S = 60;
 const HOUR_S = 3_600;

@@ -44,7 +44,7 @@ tokio = { version = "1", features = ["rt", "macros"] }
 window-vibrancy = "0.8"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSWindow"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSDate", "NSDateFormatter", "NSFormatter", "NSGeometry", "NSLocale", "NSNumberFormatter", "NSString", "NSTimeZone", "NSValue"] }
 
 [profile.release]
 codegen-units = 1

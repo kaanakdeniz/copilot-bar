@@ -467,7 +467,7 @@ function Projects({ snap, iv, clients }: P) {
               const models = [...s.models].sort((a, b) => b[1] - a[1]).map(([k]) => k);
               return (
                 <tr key={s.client + s.id} title={runaway ? `Runaway Session: ${f.aic(s.peak)} AIC within one hour` : undefined}>
-                  <td>{f.weekdayDate(s.start)} {new Date(s.start).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</td>
+                  <td>{f.weekdayDate(s.start)} {f.time(s.start)}</td>
                   <td style={{ maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }} title={s.label ? `${s.label} (${s.id})` : s.id}>{s.label ?? s.id.slice(0, 8)}</td>
                   <td style={{ maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }} title={s.project}>{s.project}</td>
                   <td style={{ textAlign: "left" }}>{s.client}</td>

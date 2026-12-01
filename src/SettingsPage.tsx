@@ -4,7 +4,7 @@ import { api, inTauri } from "./backend";
 import { CopilotIcon, CycleSummaryView, MenuBarPreview, menuBarOf, Seg, SignInStatus, StatusChip, Toggle, UpdatesSection } from "./components";
 import MenuBarSettings from "./MenuBarSettings";
 import * as f from "./format";
-import { messageOf, nearestTextScale, parseDecimal, storedAllowance, TEXT_SCALES } from "./settingsModel";
+import { chooseLocale, CUSTOM_LOCALE, isLocaleCode, LOCALE_CHOICES, localeInUse, messageOf, nearestTextScale, parseDecimal, pickedLocale, storedAllowance, SYSTEM_LOCALE, TEXT_SCALES } from "./settingsModel";
 import type { Settings, Snapshot, UpdateState } from "./types";
 
 type Props = {
@@ -36,6 +36,47 @@ function Setting({ title, help, children }: { title: string; help?: ReactNode; c
 
 function Problem({ children }: { children: ReactNode }) {
   return <p className="help" role="alert" style={{ userSelect: "text" }}>{children}</p>;
+}
+
+const localeLabel = (choice: string) => (choice === SYSTEM_LOCALE ? "System" : choice === CUSTOM_LOCALE ? "Custom…" : choice);
+
+function LocaleSetting({ snap, update }: { snap: Snapshot; update: Props["update"] }) {
+  const stored = snap.settings.locale;
+  const [choice, setChoice] = useDraft(pickedLocale(stored));
+  const [code, setCode] = useDraft(pickedLocale(stored) === CUSTOM_LOCALE ? stored : "");
+  const [error, setError] = useState<string | null>(null);
+  const custom = choice === CUSTOM_LOCALE;
+  const typed = code.trim();
+  const sampleLocale = custom ? (isLocaleCode(typed) ? typed : null) : localeInUse(choice, snap.systemLocale);
+  const sample = sampleLocale ? f.localeSample(sampleLocale, snap.now || Date.now()) : null;
+  const save = (picked: string, text: string) => {
+    const next = chooseLocale(picked, text);
+    if ("error" in next) { setError(next.error); return; }
+    setError(null);
+    if (next.locale !== stored) void update({ locale: next.locale });
+  };
+  const pick = (picked: string) => {
+    setChoice(picked);
+    setError(null);
+    if (picked !== CUSTOM_LOCALE) save(picked, "");
+  };
+  return (
+    <>
+      <Setting title="Locale" help={<>Numbers and dates. {sample && <span className="num" aria-label="Locale preview">{sample}</span>}</>}>
+        <span className="row" style={{ gap: 6 }}>
+          {custom && (
+            <input className="field" style={{ width: 90 }} value={code} placeholder="e.g. pt-BR" aria-label="Locale code" aria-invalid={!!error}
+              onChange={(e) => { setCode(e.target.value); setError(null); }} onBlur={() => save(CUSTOM_LOCALE, code)}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} autoFocus={pickedLocale(stored) !== CUSTOM_LOCALE} />
+          )}
+          <select className="field" value={choice} onChange={(e) => pick(e.target.value)} aria-label="Locale">
+            {LOCALE_CHOICES.map((c) => <option key={c} value={c}>{localeLabel(c)}</option>)}
+          </select>
+        </span>
+      </Setting>
+      {error && <Problem>{error}</Problem>}
+    </>
+  );
 }
 
 const hhmm = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -149,6 +190,7 @@ export default function SettingsPage({ snap, update, refresh, busy, refreshFaile
           <Setting title="Theme">
             <Seg label="Theme" value={s.theme} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} onChange={(theme) => update({ theme })} />
           </Setting>
+          <LocaleSetting snap={snap} update={update} />
           <Setting title="Text size">
             <select className="field" value={String(nearestTextScale(s.textScale))} onChange={(e) => update({ textScale: Number(e.target.value) })} aria-label="Text size">
               {TEXT_SCALES.map((z) => <option key={z} value={String(z)}>{Math.round(z * 100)}%</option>)}
@@ -192,7 +234,7 @@ export default function SettingsPage({ snap, update, refresh, busy, refreshFaile
             <Setting title="When Used reaches" help="Percent of the Allowance.">
               <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}>
                 {n.thresholds.map((t) => (
-                  <span key={t} className="pill">{t}%<button aria-label={`Remove ${t}%`} onClick={() => update({ notifications: { ...n, thresholds: n.thresholds.filter((x) => x !== t) } })}>×</button></span>
+                  <span key={t} className="pill">{f.pct(t / 100)}<button aria-label={`Remove ${f.pct(t / 100)}`} onClick={() => update({ notifications: { ...n, thresholds: n.thresholds.filter((x) => x !== t) } })}>×</button></span>
                 ))}
                 <input className="field num" style={{ width: 56 }} placeholder="%" value={threshold} onChange={(e) => setThreshold(e.target.value.replace(/\D/g, ""))}
                   onKeyDown={(e) => e.key === "Enter" && addThreshold()} aria-label="New threshold in percent" />

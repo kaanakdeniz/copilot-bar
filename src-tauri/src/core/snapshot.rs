@@ -4,6 +4,8 @@ use super::pace::{self, Cycle, Pace};
 use super::settings::Settings;
 use serde::Serialize;
 
+pub const FALLBACK_SYSTEM_LOCALE: &str = "en-US";
+
 #[cfg(test)]
 use super::pace::Status as PaceStatus;
 
@@ -21,6 +23,8 @@ pub struct Snapshot {
     pub settings: Settings,
     pub status: Status,
     pub now: i64,
+    /// The locale the macOS region setting means, such as tr-TR. Used when the Locale setting is "system".
+    pub system_locale: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -97,6 +101,7 @@ pub fn build(records: Vec<UsageRecord>, github_plan: Option<GitHubPlan>, setting
         settings: settings.clone(),
         status,
         now,
+        system_locale: FALLBACK_SYSTEM_LOCALE.into(),
     }
 }
 

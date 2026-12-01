@@ -1,8 +1,9 @@
 use crate::core::collector::Snapshot;
-use crate::core::format::{fmt_aic, fmt_days};
+use crate::core::format::{fmt_aic, fmt_days, fmt_pct};
 use crate::core::pace::{Pace, PaceDays, Status};
 use crate::core::settings::{data_dir, write_private, Notifications};
-use jiff::{tz::TimeZone, Timestamp};
+use crate::locale::Locale;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, PoisonError};
 use tauri::AppHandle;
@@ -28,27 +29,20 @@ pub fn show(app: &AppHandle, title: &str, body: &str) -> bool {
     app.notification().builder().title(title).body(body).show().is_ok()
 }
 
-fn day_label(epoch_ms: i64, tz: TimeZone) -> Option<String> {
-    Some(Timestamp::from_millisecond(epoch_ms).ok()?.to_zoned_datetime(tz).strftime("%b %-d").to_string())
-}
-
-fn weekday_label(epoch_ms: i64, tz: TimeZone) -> Option<String> {
-    Some(Timestamp::from_millisecond(epoch_ms).ok()?.to_zoned_datetime(tz).strftime("%a").to_string())
-}
-
-fn threshold_alert(snap: &Snapshot, top: u32) -> (String, String) {
+fn threshold_alert(snap: &Snapshot, top: u32, locale: &Locale) -> (String, String) {
     let p = &snap.pace;
-    let title = format!("Copilot: {top}% of your Allowance used");
+    let n = locale.numbers();
+    let title = format!("Copilot: {} of your Allowance used", fmt_pct(f64::from(top) / 100.0, n));
     if top < FULL_ALLOWANCE_PCT {
         let body = format!(
             "{} of your {} AIC Allowance used. The Cycle resets in {}.",
-            fmt_aic(p.used),
-            fmt_aic(p.allowance.unwrap_or(0.0)),
+            fmt_aic(p.used, n),
+            fmt_aic(p.allowance.unwrap_or(0.0), n),
             fmt_days(p.remaining_days.ceil() as i64)
         );
         return (title, body);
     }
-    let reset = day_label(p.cycle.end, TimeZone::UTC).unwrap_or_default();
+    let reset = locale.month_day(p.cycle.end, TimeZone::UTC).unwrap_or_default();
     let body = if snap.copilot_stopped {
         format!("You've used your whole Entitlement. Overage isn't permitted for your plan, so Copilot has stopped until it resets on {reset}.")
     } else if snap.entitlement_used_up {
@@ -61,26 +55,27 @@ fn threshold_alert(snap: &Snapshot, top: u32) -> (String, String) {
     (title, body)
 }
 
-fn pace_alert(p: &Pace) -> (String, String) {
-    let when = p.run_out_at.and_then(|ms| day_label(ms, TimeZone::system()));
+fn pace_alert(p: &Pace, locale: &Locale) -> (String, String) {
+    let n = locale.numbers();
+    let when = p.run_out_at.and_then(|ms| locale.month_day(ms, TimeZone::system()));
     let per = match p.pace_days {
         PaceDays::Workdays => "workday",
         PaceDays::EveryDay => "day",
     };
-    let budget = |daily: f64| match p.budget_day.and_then(|ms| weekday_label(ms, TimeZone::system())) {
-        Some(day) => format!("Next workday ({day}): {} AIC.", fmt_aic(daily)),
-        None => format!("Today's Daily Budget is {} AIC.", fmt_aic(daily)),
+    let budget = |daily: f64| match p.budget_day.and_then(|ms| locale.weekday(ms, TimeZone::system())) {
+        Some(day) => format!("Next workday ({day}): {} AIC.", fmt_aic(daily, n)),
+        None => format!("Today's Daily Budget is {} AIC.", fmt_aic(daily, n)),
     };
     let body = match (when, p.daily_budget) {
-        (Some(w), Some(daily)) => format!("At {} AIC a {per} your Allowance runs out on {w}. {}", fmt_aic(p.avg_daily), budget(daily)),
+        (Some(w), Some(daily)) => format!("At {} AIC a {per} your Allowance runs out on {w}. {}", fmt_aic(p.avg_daily, n), budget(daily)),
         _ => "You're using AIC faster than Even Pace.".into(),
     };
     ("Copilot: Ahead of Even Pace".into(), body)
 }
 
-fn burst_alert(last_hour: f64) -> (String, String) {
+fn burst_alert(last_hour: f64, locale: &Locale) -> (String, String) {
     (
-        format!("Copilot: {} AIC in the last hour", fmt_aic(last_hour)),
+        format!("Copilot: {} AIC in the last hour", fmt_aic(last_hour, locale.numbers())),
         "That's a Burst. Check the Projects tab in the dashboard for a Runaway Session.".into(),
     )
 }
@@ -96,18 +91,18 @@ fn burst_due(fired: &Fired, n: &Notifications, pace: &Pace, now: i64) -> bool {
     n.enabled && n.burst_aic > 0.0 && pace.last_hour >= n.burst_aic && cooldown_over(fired.burst_at, now)
 }
 
-fn allowance_alerts(snap: &Snapshot, fired: &mut Fired) -> Vec<(String, String)> {
+fn allowance_alerts(snap: &Snapshot, fired: &mut Fired, locale: &Locale) -> Vec<(String, String)> {
     let n = &snap.settings.notifications;
     let p = &snap.pace;
     let mut out = vec![];
     let pct = p.frac_used.unwrap_or(0.0) * 100.0;
     let crossed: Vec<u32> = n.thresholds.iter().copied().filter(|t| pct >= f64::from(*t) && !fired.thresholds.contains(t)).collect();
     if let Some(&top) = crossed.iter().max() {
-        out.push(threshold_alert(snap, top));
+        out.push(threshold_alert(snap, top, locale));
         fired.thresholds.extend(crossed);
     }
     if n.ahead_of_pace && p.status == Status::Ahead && !fired.ahead && p.elapsed_days >= PACE_ALERT_AFTER_DAYS {
-        out.push(pace_alert(p));
+        out.push(pace_alert(p, locale));
         fired.ahead = true;
     }
     out
@@ -121,12 +116,13 @@ fn due(snap: &Snapshot, fired: &mut Fired) -> Vec<(String, String)> {
         fired.thresholds.clear();
         fired.ahead = false;
     }
+    let locale = Locale::new(&snap.settings.locale_in_use(&snap.system_locale));
     let mut out = vec![];
     if n.enabled && p.allowance.is_some() {
-        out.extend(allowance_alerts(snap, fired));
+        out.extend(allowance_alerts(snap, fired, &locale));
     }
     if burst_due(fired, n, p, snap.now) {
-        out.push(burst_alert(p.last_hour));
+        out.push(burst_alert(p.last_hour, &locale));
         fired.burst_at = Some(snap.now);
     }
     out
@@ -193,6 +189,7 @@ mod tests {
             settings: Settings::default(),
             status: S::default(),
             now: 0,
+            system_locale: "en-US".into(),
         }
     }
 
@@ -201,6 +198,22 @@ mod tests {
         s.pace.last_hour = last_hour;
         s.now = now;
         s
+    }
+
+    #[test]
+    fn alerts_follow_the_locale_in_use() {
+        let tr = |s: Snapshot| Snapshot { system_locale: "tr-TR".into(), ..s };
+        let m = due(&tr(snap(185.0)), &mut Fired::default());
+        assert_eq!(m[0].0, "Copilot: %90 of your Allowance used");
+        assert!(m[0].1.starts_with("185 of your 200 AIC Allowance used."), "{}", m[0].1);
+        let m = due(&tr(burst_snap(12.0, NOW)), &mut Fired::default());
+        assert_eq!(m[0].0, "Copilot: 12,0 AIC in the last hour");
+        let chosen = Snapshot { settings: Settings { locale: "en-US".into(), ..Settings::default() }, ..tr(burst_snap(12.0, NOW)) };
+        assert_eq!(due(&chosen, &mut Fired::default())[0].0, "Copilot: 12.0 AIC in the last hour");
+        let mut full = tr(snap(200.0));
+        full.pace.cycle.end = crate::core::model::epoch_ms("2026-12-01T00:00:00Z").unwrap();
+        let body = &due(&full, &mut Fired::default())[0].1;
+        assert!(body.ends_with("It resets on 1 Ara."), "{body}");
     }
 
     #[test]
@@ -301,19 +314,21 @@ mod tests {
         p.avg_daily = 14.0;
         p.daily_budget = Some(9.5);
         p.run_out_at = Some(ms("2026-11-20T12:00:00Z"));
-        let (_, every_day) = pace_alert(&p);
+        let en = Locale::new("en-US");
+        let (_, every_day) = pace_alert(&p, &en);
         assert_eq!(every_day, "At 14.0 AIC a day your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
         p.pace_days = PaceDays::Workdays;
-        let (_, workday) = pace_alert(&p);
+        let (_, workday) = pace_alert(&p, &en);
         assert_eq!(workday, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
         p.budget_day = Some(ms("2026-11-09T12:00:00Z"));
-        let (_, weekend) = pace_alert(&p);
+        let (_, weekend) = pace_alert(&p, &en);
         assert_eq!(weekend, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Next workday (Mon): 9.50 AIC.");
     }
 
     #[test]
     fn day_labels_follow_the_given_time_zone() {
         let reset = crate::core::model::epoch_ms("2026-12-01T00:00:00Z").unwrap();
+        let day_label = |ms: i64, tz: TimeZone| Locale::new("en-US").month_day(ms, tz);
         assert_eq!(day_label(reset, TimeZone::UTC).as_deref(), Some("Dec 1"));
         assert_eq!(day_label(reset, TimeZone::fixed(jiff::tz::offset(-8))).as_deref(), Some("Nov 30"));
         assert_eq!(day_label(crate::core::model::epoch_ms("2026-11-09T12:00:00Z").unwrap(), TimeZone::UTC).as_deref(), Some("Nov 9"));

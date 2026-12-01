@@ -17,6 +17,7 @@ const DEFAULT_MENU_BAR_ICON: &str = "disc";
 const DEFAULT_MENU_BAR_NUMBER: &str = "pct";
 const DEFAULT_THEME: &str = "system";
 const DEFAULT_PALETTE: &str = "default";
+pub const SYSTEM_LOCALE: &str = "system";
 const WORKDAYS: &str = "workdays";
 const EVERY_DAY: &str = "every-day";
 
@@ -53,6 +54,7 @@ pub struct Settings {
     pub palette: String,
     pub hotkey: String,
     pub auto_update_check: bool,
+    pub locale: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -94,6 +96,7 @@ impl Default for Settings {
             palette: DEFAULT_PALETTE.into(),
             hotkey: "Alt+Cmd+C".into(),
             auto_update_check: true,
+            locale: SYSTEM_LOCALE.into(),
         }
     }
 }
@@ -116,7 +119,19 @@ fn keep_or_default(value: &mut String, allowed: &[&str], default: &str) {
     }
 }
 
+static LOCALE_CODE: once_cell::sync::Lazy<regex::Regex> =
+    once_cell::sync::Lazy::new(|| regex::Regex::new(r"^[A-Za-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|[0-9]{3}))?$").expect("locale pattern"));
+
+fn is_locale_code(value: &str) -> bool {
+    LOCALE_CODE.is_match(value)
+}
+
 impl Settings {
+    /// The locale numbers and dates are formatted with: the chosen code, or the macOS region locale for "system".
+    pub fn locale_in_use(&self, system_locale: &str) -> String {
+        if self.locale == SYSTEM_LOCALE { system_locale.into() } else { self.locale.clone() }
+    }
+
     pub fn sanitized(mut self) -> Self {
         keep_or_default(&mut self.cycle_summary, &CYCLE_SUMMARIES, DEFAULT_CYCLE_SUMMARY);
         keep_or_default(&mut self.cycle_headline, &CYCLE_HEADLINES, DEFAULT_CYCLE_HEADLINE);
@@ -125,6 +140,9 @@ impl Settings {
         keep_or_default(&mut self.menu_bar_number, &MENU_BAR_NUMBERS, DEFAULT_MENU_BAR_NUMBER);
         keep_or_default(&mut self.theme, &THEMES, DEFAULT_THEME);
         keep_or_default(&mut self.palette, &PALETTES, DEFAULT_PALETTE);
+        if self.locale != SYSTEM_LOCALE && !is_locale_code(&self.locale) {
+            self.locale = SYSTEM_LOCALE.into();
+        }
         keep_or_default(&mut self.pace_days, &PACE_DAYS, WORKDAYS);
         self.allowance_override = self.allowance_override.max(0.0);
         self.text_scale = self.text_scale.clamp(0.9, 1.5);
@@ -321,6 +339,32 @@ mod tests {
         assert!(saved.contains(r#""autoUpdateCheck":false"#), "{saved}");
         let back: Settings = serde_json::from_str(&saved).unwrap();
         assert!(!back.auto_update_check);
+    }
+
+    #[test]
+    fn locale_defaults_to_system_and_older_files_load_with_it() {
+        assert_eq!(Settings::default().locale, "system");
+        let s: Settings = serde_json::from_str(r#"{"refreshMinutes":7}"#).unwrap();
+        assert_eq!(s.sanitized().locale, "system");
+    }
+
+    #[test]
+    fn locale_keeps_valid_codes_and_drops_invalid_ones() {
+        for code in ["system", "tr-TR", "de-DE", "en-US", "pt-BR", "ja", "zh-Hant-TW", "es-419"] {
+            let s = Settings { locale: code.into(), ..Settings::default() }.sanitized();
+            assert_eq!(s.locale, code);
+        }
+        for bad in ["", "Turkish", "tr_TR", "x", "tr-TR-", "en-US; rm -rf", "1234"] {
+            let s = Settings { locale: bad.into(), ..Settings::default() }.sanitized();
+            assert_eq!(s.locale, "system", "{bad:?} falls back to system");
+        }
+    }
+
+    #[test]
+    fn the_locale_in_use_is_the_system_locale_unless_one_is_chosen() {
+        assert_eq!(Settings::default().locale_in_use("tr-TR"), "tr-TR");
+        let s = Settings { locale: "de-DE".into(), ..Settings::default() };
+        assert_eq!(s.locale_in_use("tr-TR"), "de-DE");
     }
 
     #[test]

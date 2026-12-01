@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MenuBarPreview, menuBarOf } from "../components";
 import Popover, { type PopoverStart } from "../Popover";
+import * as f from "../format";
 import { useSnapshot } from "../state";
 
 const params = new URLSearchParams(location.search);
@@ -23,7 +24,7 @@ export default function Preview() {
         <button onClick={() => setOpen(!open)} style={{ all: "unset", cursor: "pointer", borderRadius: 5, background: open ? "rgba(127,127,127,.25)" : undefined, padding: "0 2px" }}>
           {snap && <MenuBarPreview look={menuBarOf(snap.settings)} pace={snap.pace} alertColors={snap.settings.alertColors} />}
         </button>
-        <span style={{ whiteSpace: "nowrap" }}>{snap ? new Date(snap.now).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : ""}</span>
+        <span style={{ whiteSpace: "nowrap" }}>{snap ? f.weekdayTime(snap.now) : ""}</span>
       </div>
       {open && <div style={{ position: "absolute", top: 34, right: 90 }}><Popover start={START[params.get("mode") ?? ""]} remember={!params.has("studio")} /></div>}
     </div>

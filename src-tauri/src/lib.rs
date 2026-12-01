@@ -1,4 +1,5 @@
 pub mod core;
+mod locale;
 mod log;
 mod notify;
 mod tray;
@@ -158,7 +159,8 @@ fn publish(app: &AppHandle, snap: Arc<Snapshot>) {
 fn update_tray(app: &AppHandle, snap: &Snapshot) {
     let Some(t) = app.tray_by_id(TRAY_ID) else { return };
     let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
-    let l = tray::look(&snap.settings, &snap.pace, dark);
+    let numbers = locale::Locale::new(&snap.settings.locale_in_use(&snap.system_locale));
+    let l = tray::look(&snap.settings, &snap.pace, dark, numbers.numbers());
     log_failure("set tray icon", t.set_icon(l.icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height))));
     log_failure("set tray template", t.set_icon_as_template(l.template));
     log_failure("set tray title", t.set_title(l.title.as_deref()));
@@ -805,8 +807,9 @@ pub fn run() {
             let menu = tray_menu(app.handle(), &UpdateState::Idle)?;
             let s0 = app.state::<AppState>().settings();
             let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
-            let initial_pace = Collector::default().snapshot(&s0).pace;
-            let initial = tray::look(&s0, &initial_pace, dark);
+            let initial_snap = Collector::default().snapshot(&s0);
+            let initial_locale = locale::Locale::new(&s0.locale_in_use(&initial_snap.system_locale));
+            let initial = tray::look(&s0, &initial_snap.pace, dark, initial_locale.numbers());
             let mut tray = TrayIconBuilder::with_id(TRAY_ID);
             if let Some(i) = initial.icon {
                 tray = tray.icon(tauri::image::Image::new_owned(i.rgba, i.width, i.height)).icon_as_template(initial.template);

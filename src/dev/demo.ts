@@ -71,12 +71,15 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   };
 }
 
+/** The browser preview has no macOS region setting; it shows US formats. */
+const DEMO_SYSTEM_LOCALE = "en-US";
+
 export const DEFAULT_SETTINGS: Settings = {
   openExpanded: null, cycleSummary: "gauge", cycleHeadline: "used", menuBarDisplay: "icon-number", menuBarIcon: "disc", menuBarNumber: "pct", alertColors: true, theme: "system", allowanceOverride: 0,
   paceTolerancePct: 5, paceDays: "workdays", weekStartsMonday: true, refreshMinutes: 5, sources: { cli: true },
   cliLogDir: null,
   notifications: { enabled: true, thresholds: [75, 90, 100], aheadOfPace: true, burstAic: 10 }, onboarded: true,
-  textScale: 1, palette: "default", hotkey: "Alt+Cmd+C", autoUpdateCheck: true,
+  textScale: 1, palette: "default", hotkey: "Alt+Cmd+C", autoUpdateCheck: true, locale: "system",
 };
 
 export function allowanceOf(allowanceOverride: number, githubPlan: GitHubPlan | null): { allowance: number | null } & Pick<Snapshot, "allowanceSource" | "allowanceCapped"> {
@@ -133,7 +136,7 @@ export function demoSnapshot(scenario: Scenario, settings: Settings = DEFAULT_SE
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
   const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100, settings.paceDays);
   return {
-    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used),
+    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
     status: { lastRefresh: now - 40_000, planError: null, signIn: { state: "signedIn", login: "octocat" }, cliFiles: 64, connectingSince: null },
   };
 }
@@ -195,7 +198,7 @@ export function buildDemo(o: DemoOpts, settings: Settings): Snapshot {
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
   const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100, settings.paceDays);
   return {
-    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used),
+    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
     status: {
       lastRefresh: o.connection === "stale" ? now - 3 * 3_600_000 : connected ? now - 40_000 : null,
       planError: o.connection === "offline" || o.connection === "stale" ? { message: "Can't reach GitHub: check your internet connection", offline: true } : null,

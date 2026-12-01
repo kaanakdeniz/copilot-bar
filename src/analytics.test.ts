@@ -130,10 +130,11 @@ describe("pace (demo mirror of the Rust logic)", () => {
 
 describe("formatting", () => {
   it("formats AIC, tokens and model names", () => {
+    f.setLocale("en-US");
     expect(f.aic(0)).toBe("0");
-    expect(f.aic(1.234)).toBe(new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(1.23));
+    expect(f.aic(1.234)).toBe("1.23");
     expect(f.aic(206.4)).toBe("206");
-    expect(f.tokens(1_234_567)).toBe(`${new Intl.NumberFormat(undefined, { minimumFractionDigits: 1 }).format(1.2)}M`);
+    expect(f.tokens(1_234_567)).toBe("1.2M");
     expect(modelName("gpt-5.6-luna")).toBe("GPT-5.6 Luna");
     expect(modelName("claude-sonnet-4.6")).toBe("Claude Sonnet 4.6");
   });
