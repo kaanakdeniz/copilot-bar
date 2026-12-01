@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use copilot_bar_lib::core::{collector::Collector, settings};
+use copilot_bar_lib::core::collector::Collector;
 use std::process::ExitCode;
 
 const DUMP_FLAG: &str = "--dump-snapshot";
@@ -27,7 +27,7 @@ fn main() -> ExitCode {
 fn dump_snapshot(args: &[String]) -> Result<(), String> {
     let offline = args.iter().any(|a| a == OFFLINE_FLAG);
     let out = args.iter().find(|a| !a.starts_with("--")).map_or(DEFAULT_SNAPSHOT_PATH, String::as_str);
-    let s = settings::load();
+    let s = copilot_bar_lib::load_settings();
     let snap = tauri::async_runtime::block_on(async {
         let mut c = Collector::default();
         if offline {

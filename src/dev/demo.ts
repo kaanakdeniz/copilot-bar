@@ -1,5 +1,6 @@
 
 import { DAY, cycleDays, recordsFor, startOfDay } from "../analytics";
+import { localeInUse } from "../settingsModel";
 import type { Client, Pace, PaceDays, PaceStatus, GitHubPlan, SessionRef, Settings, Snapshot, UsageRecord } from "../types";
 
 const MODELS = [
@@ -138,7 +139,7 @@ export function demoSnapshot(scenario: Scenario, settings: Settings = DEFAULT_SE
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
   const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100, settings.paceDays, settings.workdays);
   return {
-    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
+    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE, localeInUse: localeInUse(settings.locale, DEMO_SYSTEM_LOCALE),
     status: { lastRefresh: now - 40_000, planError: null, signIn: { state: "signedIn", login: "octocat" }, cliFiles: 64, connectingSince: null },
   };
 }
@@ -200,7 +201,7 @@ export function buildDemo(o: DemoOpts, settings: Settings): Snapshot {
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
   const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100, settings.paceDays, settings.workdays);
   return {
-    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
+    records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE, localeInUse: localeInUse(settings.locale, DEMO_SYSTEM_LOCALE),
     status: {
       lastRefresh: o.connection === "stale" ? now - 3 * 3_600_000 : connected ? now - 40_000 : null,
       planError: o.connection === "offline" || o.connection === "stale" ? { message: "Can't reach GitHub: check your internet connection", offline: true } : null,

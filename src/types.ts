@@ -156,4 +156,6 @@ export interface Snapshot {
   now: number;
   /** The locale the macOS region setting means, such as tr-TR. */
   systemLocale: string;
+  /** The locale every number and date is formatted with, as the backend resolved it: the chosen Locale if this Mac recognises it, else the system locale. */
+  localeInUse: string;
 }

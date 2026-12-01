@@ -1,6 +1,7 @@
 //! The macOS side of the Locale setting: which locale the region setting means, and how a locale writes numbers and dates.
 
 use crate::core::format::NumberStyle;
+use crate::core::settings::Settings;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
@@ -15,6 +16,17 @@ const MIDDAY_HOUR: i8 = 12;
 /// tr-TR for Turkey even when macOS itself runs in English.
 pub fn system_locale() -> String {
     platform::region().and_then(|r| region_locale(&r)).unwrap_or_else(|| FALLBACK_LOCALE.into())
+}
+
+/// Whether this Mac has a locale for `code`, such as tr-TR or zh-Hant-TW. A code with the right
+/// shape that names no locale, such as xx-XX, is not recognised.
+pub fn is_recognised(code: &str) -> bool {
+    !code.is_empty() && !code.contains('_') && platform::has_locale(&code.replace('-', "_"))
+}
+
+/// The Locale setting as every surface uses it: a code this Mac doesn't recognise means "system".
+pub fn recognised(settings: Settings) -> Settings {
+    settings.with_recognised_locale(is_recognised)
 }
 
 /// The main locale of a region, such as tr-TR for TR.
@@ -70,6 +82,24 @@ mod platform {
     #[link(name = "icucore")]
     extern "C" {
         fn uloc_addLikelySubtags(locale_id: *const c_char, maximized: *mut c_char, capacity: i32, status: *mut i32) -> i32;
+        fn uloc_countAvailable() -> i32;
+        fn uloc_getAvailable(n: i32) -> *const c_char;
+    }
+
+    /// ICU's available locales, such as tr_TR and zh_Hant_TW, in lower case.
+    static AVAILABLE: std::sync::LazyLock<std::collections::HashSet<String>> = std::sync::LazyLock::new(|| {
+        // SAFETY: ICU returns a static NUL-terminated id for every index below its count, or null.
+        let count = unsafe { uloc_countAvailable() };
+        (0..count)
+            .filter_map(|n| {
+                let id = unsafe { uloc_getAvailable(n) };
+                (!id.is_null()).then(|| unsafe { CStr::from_ptr(id) }.to_string_lossy().to_lowercase())
+            })
+            .collect()
+    });
+
+    pub fn has_locale(id: &str) -> bool {
+        AVAILABLE.contains(&id.to_lowercase())
     }
 
     // regionCode needs macOS 14; CopilotBar supports macOS 11.
@@ -132,6 +162,10 @@ mod platform {
         None
     }
 
+    pub fn has_locale(_id: &str) -> bool {
+        false
+    }
+
     pub fn number_style(_tag: &str) -> Option<NumberStyle> {
         None
     }
@@ -162,6 +196,16 @@ mod tests {
         let tag = system_locale();
         let s = crate::core::settings::Settings { locale: tag.clone(), ..Default::default() }.sanitized();
         assert_eq!(s.locale, tag, "{tag:?} survives sanitising");
+    }
+
+    #[test]
+    fn only_locales_this_mac_recognises_are_recognised() {
+        for code in ["tr-TR", "de-DE", "en-US", "en-GB", "pt-BR", "ja", "ja-JP", "zh-Hant-TW", "es-419", "fr-fr"] {
+            assert!(is_recognised(code), "{code}");
+        }
+        for code in ["xx-XX", "tr-XX", "qq", "", "system", "en_US"] {
+            assert!(!is_recognised(code), "{code}");
+        }
     }
 
     #[test]

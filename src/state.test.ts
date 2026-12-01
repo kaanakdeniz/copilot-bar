@@ -122,3 +122,10 @@ describe("single-flight refresh", () => {
     expect(task).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("the locale in use", () => {
+  it("comes with the snapshot, like the backend's: the chosen Locale, else the system locale", () => {
+    expect(demoSnapshot("onpace", DEFAULT_SETTINGS).localeInUse).toBe("en-US");
+    expect(demoSnapshot("onpace", { ...DEFAULT_SETTINGS, locale: "de-DE" }).localeInUse).toBe("de-DE");
+  });
+});

@@ -116,7 +116,7 @@ fn due(snap: &Snapshot, fired: &mut Fired) -> Vec<(String, String)> {
         fired.thresholds.clear();
         fired.ahead = false;
     }
-    let locale = Locale::new(&snap.settings.locale_in_use(&snap.system_locale));
+    let locale = Locale::new(&snap.locale_in_use);
     let mut out = vec![];
     if n.enabled && p.allowance.is_some() {
         out.extend(allowance_alerts(snap, fired, &locale));
@@ -190,6 +190,7 @@ mod tests {
             status: S::default(),
             now: 0,
             system_locale: "en-US".into(),
+            locale_in_use: "en-US".into(),
         }
     }
 
@@ -202,13 +203,13 @@ mod tests {
 
     #[test]
     fn alerts_follow_the_locale_in_use() {
-        let tr = |s: Snapshot| Snapshot { system_locale: "tr-TR".into(), ..s };
+        let tr = |s: Snapshot| s.with_system_locale("tr-TR".into());
         let m = due(&tr(snap(185.0)), &mut Fired::default());
         assert_eq!(m[0].0, "Copilot: %90 of your Allowance used");
         assert!(m[0].1.starts_with("185 of your 200 AIC Allowance used."), "{}", m[0].1);
         let m = due(&tr(burst_snap(12.0, NOW)), &mut Fired::default());
         assert_eq!(m[0].0, "Copilot: 12,0 AIC in the last hour");
-        let chosen = Snapshot { settings: Settings { locale: "en-US".into(), ..Settings::default() }, ..tr(burst_snap(12.0, NOW)) };
+        let chosen = tr(Snapshot { settings: Settings { locale: "en-US".into(), ..Settings::default() }, ..burst_snap(12.0, NOW) });
         assert_eq!(due(&chosen, &mut Fired::default())[0].0, "Copilot: 12.0 AIC in the last hour");
         let mut full = tr(snap(200.0));
         full.pace.cycle.end = crate::core::model::epoch_ms("2026-12-01T00:00:00Z").unwrap();

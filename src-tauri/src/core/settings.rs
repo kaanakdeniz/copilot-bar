@@ -144,6 +144,15 @@ impl Settings {
         if self.locale == SYSTEM_LOCALE { system_locale.into() } else { self.locale.clone() }
     }
 
+    /// The settings with a Locale `recognised` rejects turned into "system", so the menu bar, the
+    /// alerts and the windows all format with the same locale. The platform decides what it recognises.
+    pub fn with_recognised_locale(mut self, recognised: impl Fn(&str) -> bool) -> Self {
+        if self.locale != SYSTEM_LOCALE && !recognised(&self.locale) {
+            self.locale = SYSTEM_LOCALE.into();
+        }
+        self
+    }
+
     pub fn sanitized(mut self) -> Self {
         keep_or_default(&mut self.cycle_summary, &CYCLE_SUMMARIES, DEFAULT_CYCLE_SUMMARY);
         keep_or_default(&mut self.cycle_headline, &CYCLE_HEADLINES, DEFAULT_CYCLE_HEADLINE);
@@ -371,6 +380,15 @@ mod tests {
             let s = Settings { locale: bad.into(), ..Settings::default() }.sanitized();
             assert_eq!(s.locale, "system", "{bad:?} falls back to system");
         }
+    }
+
+    #[test]
+    fn a_locale_the_platform_does_not_recognise_becomes_system() {
+        let recognised = |code: &str| code == "tr-TR";
+        let with = |code: &str| Settings { locale: code.into(), ..Settings::default() }.with_recognised_locale(recognised).locale;
+        assert_eq!(with("tr-TR"), "tr-TR");
+        assert_eq!(with("xx-XX"), "system", "the right shape, but not a locale");
+        assert_eq!(with("system"), "system");
     }
 
     #[test]

@@ -25,6 +25,14 @@ pub struct Snapshot {
     pub now: i64,
     /// The locale the macOS region setting means, such as tr-TR. Used when the Locale setting is "system".
     pub system_locale: String,
+    /// The locale every number and date is formatted with: the chosen Locale, or the system locale.
+    pub locale_in_use: String,
+}
+
+impl Snapshot {
+    pub fn with_system_locale(self, system_locale: String) -> Snapshot {
+        Snapshot { locale_in_use: self.settings.locale_in_use(&system_locale), system_locale, ..self }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -102,6 +110,7 @@ pub fn build(records: Vec<UsageRecord>, github_plan: Option<GitHubPlan>, setting
         status,
         now,
         system_locale: FALLBACK_SYSTEM_LOCALE.into(),
+        locale_in_use: settings.locale_in_use(FALLBACK_SYSTEM_LOCALE),
     }
 }
 
@@ -158,6 +167,19 @@ mod tests {
 
         let s = build(vec![], None, &settings(0.0), Status::default(), now);
         assert_eq!((s.allowance_source, s.pace.allowance, s.pace.status), (AllowanceSource::None, None, PaceStatus::NoAllowance));
+    }
+
+    #[test]
+    fn the_snapshot_says_which_locale_is_in_use() {
+        let now = ms("2026-11-16T00:00:00Z");
+        let with = |locale: &str| {
+            let s = Settings { locale: locale.into(), ..Settings::default() };
+            build(vec![], None, &s, Status::default(), now).with_system_locale("tr-TR".into())
+        };
+        assert_eq!((with("system").system_locale.as_str(), with("system").locale_in_use.as_str()), ("tr-TR", "tr-TR"));
+        assert_eq!(with("de-DE").locale_in_use, "de-DE");
+        let json = serde_json::to_value(with("de-DE")).unwrap();
+        assert_eq!((json["localeInUse"].as_str(), json["systemLocale"].as_str()), (Some("de-DE"), Some("tr-TR")));
     }
 
     #[test]

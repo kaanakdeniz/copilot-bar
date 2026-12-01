@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./backend";
 import { setLocale } from "./format";
-import { localeInUse } from "./settingsModel";
 import type { Settings, Snapshot } from "./types";
 
 export const opensExpanded = (s: Settings) => s.openExpanded === true;
@@ -119,7 +118,7 @@ export function useSnapshot() {
   const latest = useRef<Snapshot | null>(null);
   const setSnap = useCallback((s: Snapshot) => {
     latest.current = s;
-    setLocale(localeInUse(s.settings.locale, s.systemLocale));
+    setLocale(s.localeInUse);
     setSnapState(s);
   }, []);
   const feed = useSnapshotFeed(setSnap);

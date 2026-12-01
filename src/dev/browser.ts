@@ -1,4 +1,5 @@
 import { installBrowserBackend } from "../backend";
+import { localeInUse } from "../settingsModel";
 import type { Settings, Snapshot, UpdateState } from "../types";
 import { allowanceOf, buildDemo, computePace, DEFAULT_SETTINGS, type DemoOpts, demoSnapshot, overageOf, type Scenario, SCENARIOS } from "./demo";
 
@@ -60,6 +61,7 @@ async function mockSnapshot(): Promise<Snapshot> {
   if (file) {
     const s: Snapshot = await (await fetch(file)).json();
     s.settings = { ...DEFAULT_SETTINGS, ...s.settings, ...overrides() };
+    s.localeInUse = localeInUse(s.settings.locale, s.systemLocale);
     mock = s;
   } else {
     const scn = (params.get("demo") ?? "onpace") as Scenario;
@@ -88,7 +90,7 @@ installBrowserBackend({
     }
     const { allowance, ...source } = allowanceOf(settings.allowanceOverride, s.githubPlan);
     const pace = computePace(s.records, s.pace.cycle, allowance, s.githubPlan?.creditsUsed ?? null, s.now, settings.paceTolerancePct / 100, settings.paceDays, settings.workdays);
-    mock = { ...s, settings, ...source, pace, ...overageOf(s.githubPlan, pace.used) };
+    mock = { ...s, settings, ...source, pace, ...overageOf(s.githubPlan, pace.used), localeInUse: localeInUse(settings.locale, s.systemLocale) };
     emitMock();
   },
   async updateState() {

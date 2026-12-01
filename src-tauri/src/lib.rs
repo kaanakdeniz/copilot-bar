@@ -159,7 +159,7 @@ fn publish(app: &AppHandle, snap: Arc<Snapshot>) {
 fn update_tray(app: &AppHandle, snap: &Snapshot) {
     let Some(t) = app.tray_by_id(TRAY_ID) else { return };
     let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
-    let numbers = locale::Locale::new(&snap.settings.locale_in_use(&snap.system_locale));
+    let numbers = locale::Locale::new(&snap.locale_in_use);
     let l = tray::look(&snap.settings, &snap.pace, dark, numbers.numbers());
     log_failure("set tray icon", t.set_icon(l.icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height))));
     log_failure("set tray template", t.set_icon_as_template(l.template));
@@ -541,7 +541,7 @@ async fn refresh(app: AppHandle, full: Option<bool>) -> Snapshot {
 
 #[tauri::command]
 async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
-    let settings = settings.sanitized();
+    let settings = locale::recognised(settings.sanitized());
     settings::save(&settings)?;
     let st = app.state::<AppState>();
     let old = std::mem::replace(&mut *st.settings.lock().unwrap(), settings.clone());
@@ -724,8 +724,13 @@ fn system_theme_is_dark(theme: &Theme) -> bool {
     matches!(theme, Theme::Dark)
 }
 
+/// The saved settings, with a Locale this Mac doesn't recognise read as "system".
+pub fn load_settings() -> Settings {
+    locale::recognised(settings::load())
+}
+
 pub fn run() {
-    let settings = settings::load();
+    let settings = load_settings();
     let dark = system_dark_mode();
     let context = tauri::generate_context!();
     let version = context.package_info().version.to_string();
@@ -808,7 +813,7 @@ pub fn run() {
             let s0 = app.state::<AppState>().settings();
             let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
             let initial_snap = Collector::default().snapshot(&s0);
-            let initial_locale = locale::Locale::new(&s0.locale_in_use(&initial_snap.system_locale));
+            let initial_locale = locale::Locale::new(&initial_snap.locale_in_use);
             let initial = tray::look(&s0, &initial_snap.pace, dark, initial_locale.numbers());
             let mut tray = TrayIconBuilder::with_id(TRAY_ID);
             if let Some(i) = initial.icon {
