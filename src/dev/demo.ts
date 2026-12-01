@@ -1,6 +1,6 @@
 
 import { DAY, cycleDays, recordsFor, startOfDay } from "../analytics";
-import type { Client, Pace, PaceStatus, GitHubPlan, SessionRef, Settings, Snapshot, UsageRecord } from "../types";
+import type { Client, Pace, PaceDays, PaceStatus, GitHubPlan, SessionRef, Settings, Snapshot, UsageRecord } from "../types";
 
 const MODELS = [
   { id: "claude-sonnet-4.6", w: 0.38, rate: 9 },
@@ -30,7 +30,7 @@ function rng(seed: number) {
   };
 }
 
-export function computePace(records: UsageRecord[], cycle: { start: number; end: number }, allowance: number | null, reported: number | null, now: number, tolerance: number): Pace {
+export function computePace(records: UsageRecord[], cycle: { start: number; end: number }, allowance: number | null, reported: number | null, now: number, tolerance: number, paceDays: PaceDays = "every-day"): Pace {
   const credits = recordsFor(records, "aic");
   const sum = (a: number, b: number) => credits.filter((r) => r.ts >= a && r.ts < b).reduce((s, r) => s + (r.aic ?? 0), 0);
   const loggedAic = sum(cycle.start, Math.min(now, cycle.end));
@@ -38,8 +38,12 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   // Whole local days of the Cycle, by the local-midday rule; today counts from its start.
   const days = cycleDays(cycle);
   const today = Math.min(Math.max(startOfDay(Math.min(Math.max(now, cycle.start), cycle.end)), days[0]), days[days.length - 1]);
-  const totalDays = days.length;
-  const elapsed = days.filter((d) => d <= today).length;
+  const isPaceDay = (d: number) => paceDays === "every-day" || ![0, 6].includes(new Date(d).getDay());
+  const paceList = days.filter(isPaceDay);
+  const totalDays = paceList.length;
+  const elapsed = paceList.filter((d) => d <= today).length;
+  const left = paceList.filter((d) => d >= today).length;
+  const nextPaceDay = paceList.find((d) => d > today);
   const remaining = Math.min((cycle.end - cycle.start) / DAY, Math.max(0, (cycle.end - now) / DAY));
   const avg = used / Math.max(1, elapsed);
   const projected = used + avg * (totalDays - elapsed);
@@ -49,24 +53,27 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   const todayStart = Math.max(startOfDay(now), cycle.start);
   const usedToday = sum(todayStart, now);
   const lastHour = credits.filter((r) => r.ts > now - 3_600_000 && r.ts <= now).reduce((s, r) => s + (r.aic ?? 0), 0);
-  let status: PaceStatus = "noAllowance", evenPace = null, delta = null, dailyBudget = null, runOutAt = null;
+  let status: PaceStatus = "noAllowance", evenPace = null, delta = null, dailyBudget = null, budgetDay = null, runOutAt = null;
   if (allowance && allowance > 0) {
     evenPace = (allowance * elapsed) / totalDays;
     delta = used - evenPace;
-    dailyBudget = Math.max(0, allowance - (used - usedToday)) / Math.max(1, Math.ceil((cycle.end - todayStart) / DAY));
+    const leftThisMorning = Math.max(0, allowance - (used - usedToday));
+    if (left === 0) dailyBudget = leftThisMorning / Math.max(1, days.filter((d) => d >= today).length);
+    else if (!isPaceDay(today) && nextPaceDay != null) { dailyBudget = Math.max(0, allowance - used) / left; budgetDay = Math.max(nextPaceDay, cycle.start); }
+    else dailyBudget = leftThisMorning / left;
     status = used >= allowance ? "exhausted" : Math.abs(delta) <= allowance * tolerance ? "onPace" : delta > 0 ? "ahead" : "under";
-    if (avg > 0 && projected > allowance && used < allowance) runOutAt = Math.max(cycle.start, days[Math.ceil(allowance / avg) - 1]);
+    if (avg > 0 && projected > allowance && used < allowance) runOutAt = Math.max(cycle.start, paceList[Math.ceil(allowance / avg) - 1]);
   }
   return {
     cycle, used, loggedAic, unlogged: Math.max(0, used - loggedAic), allowance: allowance && allowance > 0 ? allowance : null, totalDays, elapsedDays: elapsed, remainingDays: remaining,
     avgDaily: avg, weeklyAvg, avgPerActiveDay: active ? used / active : 0, activeDays: active, projected, evenPace, delta,
-    usedToday, lastHour, dailyBudget, runOutAt, status, fracUsed: allowance ? used / allowance : null, fracElapsed: totalDays ? elapsed / totalDays : 0,
+    usedToday, lastHour, dailyBudget, budgetDay, paceDays, runOutAt, status, fracUsed: allowance ? used / allowance : null, fracElapsed: totalDays ? elapsed / totalDays : 0,
   };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   openExpanded: null, cycleSummary: "gauge", cycleHeadline: "used", menuBarDisplay: "icon-number", menuBarIcon: "disc", menuBarNumber: "pct", alertColors: true, theme: "system", allowanceOverride: 0,
-  paceTolerancePct: 5, weekStartsMonday: true, refreshMinutes: 5, sources: { cli: true },
+  paceTolerancePct: 5, paceDays: "workdays", weekStartsMonday: true, refreshMinutes: 5, sources: { cli: true },
   cliLogDir: null,
   notifications: { enabled: true, thresholds: [75, 90, 100], aheadOfPace: true, burstAic: 10 }, onboarded: true,
   textScale: 1, palette: "default", hotkey: "Alt+Cmd+C", autoUpdateCheck: true,
@@ -124,7 +131,7 @@ export function demoSnapshot(scenario: Scenario, settings: Settings = DEFAULT_SE
   const used = SCENARIOS[scenario];
   const githubPlan: GitHubPlan = { login: "octocat", plan: "individual", sku: "copilot_pro", creditsUsed: used, entitlement: 200, overagePermitted: true, unlimited: false, resetAt: cycle.end, fetchedAt: now };
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
-  const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100);
+  const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100, settings.paceDays);
   return {
     records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used),
     status: { lastRefresh: now - 40_000, planError: null, signIn: { state: "signedIn", login: "octocat" }, cliFiles: 64, connectingSince: null },
@@ -186,7 +193,7 @@ export function buildDemo(o: DemoOpts, settings: Settings): Snapshot {
   const reported = connected ? o.used : null;
   const githubPlan: GitHubPlan | null = connected ? { login: "octocat", plan: "individual", sku: "copilot_pro", creditsUsed: o.used, entitlement: entitlement, overagePermitted: o.overagePermitted, unlimited: false, resetAt: cycle.end, fetchedAt: now } : null;
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
-  const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100);
+  const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100, settings.paceDays);
   return {
     records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used),
     status: {

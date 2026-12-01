@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, anchorDayKey, breakdown, cycleDayTotals, cycleDays, DAY, dailyStacks, dayKey, type Metric, modelName, rangeDays, startOfDay, todayInterval, total, UNLOGGED, UNLOGGED_MIN_AIC, weekLayout, withUnlogged, yesterdayInterval } from "./analytics";
 import { api } from "./backend";
 import MenuBarSettings from "./MenuBarSettings";
-import { Amount, colorMap, CopilotIcon, CycleSummary, CycleSummaryView, Icon, Seg, signInCopy, SignInStatus, StackedBars, StatusChip, TodayMeter, UNLOGGED_NOTE } from "./components";
+import { Amount, avgLabel, colorMap, CopilotIcon, CycleSummary, CycleSummaryView, Icon, Seg, signInCopy, SignInStatus, StackedBars, StatusChip, TodayMeter, UNLOGGED_NOTE } from "./components";
 import * as f from "./format";
 import { parseDecimal } from "./settingsModel";
 import { opensExpanded, useSnapshot } from "./state";
@@ -272,12 +272,12 @@ function Overview({ snap }: { snap: Snapshot }) {
           {sparse ? (
             <>
               <Stat v={p.allowance != null ? f.aic(Math.max(0, p.allowance - p.used)) : "–"} l={`left until ${resetLabel(snap)}`} />
-              <Stat v={f.aic(p.avgDaily)} l="daily avg" />
+              <Stat v={f.aic(p.avgDaily)} l={p.paceDays === "workdays" ? avgLabel(p) : "daily avg"} />
               <Stat v={dailyTokens} l="daily tokens" />
             </>
           ) : (
             <>
-              <Stat v={f.aic(p.avgDaily)} l="daily avg" />
+              <Stat v={f.aic(p.avgDaily)} l={p.paceDays === "workdays" ? avgLabel(p) : "daily avg"} />
               <Stat v={f.aic(p.weeklyAvg)} l="weekly avg" />
               <Stat v={dailyTokens} l="daily tokens" />
             </>

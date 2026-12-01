@@ -43,6 +43,8 @@ export interface GitHubPlan {
 
 export type PaceStatus = "noAllowance" | "under" | "onPace" | "ahead" | "exhausted";
 
+export type PaceDays = "workdays" | "every-day";
+
 export interface Pace {
   cycle: { start: number; end: number };
   used: number;
@@ -62,6 +64,9 @@ export interface Pace {
   usedToday: number;
   lastHour: number;
   dailyBudget: number | null;
+  /** The local start of the Pace Day the Daily Budget is for, when today is not a Pace Day. */
+  budgetDay: number | null;
+  paceDays: PaceDays;
   runOutAt: number | null;
   status: PaceStatus;
   fracUsed: number | null;
@@ -85,6 +90,7 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   allowanceOverride: number;
   paceTolerancePct: number;
+  paceDays: PaceDays;
   weekStartsMonday: boolean;
   refreshMinutes: number;
   sources: { cli: boolean };

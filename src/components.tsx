@@ -209,11 +209,23 @@ export function StatusChip({ snap }: { snap: Snapshot }) {
   return <span className="chip" style={{ background: tint(s.color, 16), color: s.text }}>{s.icon} {s.title}</span>;
 }
 
+/** What the Daily Budget is for: today, or the next Workday when today is not a Pace Day. */
+export const budgetLabel = (p: Pace) => (p.budgetDay != null ? `Next workday (${f.weekday(p.budgetDay)})` : "Daily Budget");
+
+export const perPaceDay = (p: Pace) => (p.paceDays === "workdays" ? "workday" : "day");
+
+export const avgLabel = (p: Pace) => `avg / ${perPaceDay(p)}`;
+
+function budgetText(p: Pace): ReactNode {
+  const daily = f.short(p.dailyBudget ?? 0);
+  return p.budgetDay != null ? <>{budgetLabel(p)}: <b>{daily} AIC</b>.</> : <>Daily Budget: <b>{daily} AIC</b>.</>;
+}
+
 export function statusMessage(snap: Snapshot): ReactNode {
   const p = snap.pace;
   const reset = f.resetDay(p.cycle.end);
   const resetIn = f.plural(Math.ceil(p.remainingDays), "day");
-  const daily = p.dailyBudget ?? 0;
+  const budget = budgetText(p);
   const allowance = p.allowance ?? 0;
   const entitlement = snap.githubPlan?.entitlement ?? 0;
   if (snap.copilotStopped) return <>Your whole Entitlement is used. Your plan doesn't permit Overage, so Copilot has <b>stopped</b> until it resets in <b>{resetIn}</b> ({reset}).</>;
@@ -223,13 +235,13 @@ export function statusMessage(snap: Snapshot): ReactNode {
     case "noAllowance":
       return <>No Allowance yet. Set one in Settings.{overage}</>;
     case "under":
-      return <><b>{f.short(-(p.delta ?? 0))} AIC</b> under Even Pace. Daily Budget: <b>{f.short(daily)} AIC</b>.{overage}</>;
+      return <><b>{f.short(-(p.delta ?? 0))} AIC</b> under Even Pace. {budget}{overage}</>;
     case "onPace":
-      return <>Daily Budget: <b>{f.short(daily)} AIC</b>.{overage}</>;
+      return <>{budget}{overage}</>;
     case "ahead":
       return p.runOutAt
-        ? <>At {f.short(p.avgDaily)} AIC a day, runs out on <b>{f.monthDay(p.runOutAt)}</b>. Daily Budget: <b>{f.short(daily)} AIC</b>.{overage}</>
-        : <><b>{f.short(p.delta ?? 0)} AIC</b> ahead of Even Pace. Daily Budget: <b>{f.short(daily)} AIC</b>.{overage}</>;
+        ? <>At {f.short(p.avgDaily)} AIC a {perPaceDay(p)}, runs out on <b>{f.monthDay(p.runOutAt)}</b>. {budget}{overage}</>
+        : <><b>{f.short(p.delta ?? 0)} AIC</b> ahead of Even Pace. {budget}{overage}</>;
     case "exhausted":
       if (snap.githubPlan?.unlimited) return <>Your Allowance is exhausted · <b>{f.aic(p.used)}</b> of {f.aic(allowance)} AIC. Your plan is unlimited, so Copilot keeps working. Resets in <b>{resetIn}</b> ({reset}).</>;
       if (snap.githubPlan && entitlement > 0) return <>Your Allowance is exhausted · <b>{f.aic(p.used)}</b> of {f.aic(allowance)} AIC. Copilot keeps working until your Entitlement ({f.aic(entitlement)} AIC) runs out. Resets in <b>{resetIn}</b> ({reset}).</>;
@@ -284,12 +296,14 @@ export function CycleSummaryView({ snap }: { snap: Snapshot }) {
 export function TodayMeter({ pace, today, compact }: { pace: Pace; today: number; compact?: boolean }) {
   const daily = pace.dailyBudget;
   const size = compact ? 17 : 21;
-  if (daily == null || daily <= 0) {
+  const nextWorkday = pace.budgetDay != null && daily != null && pace.status !== "exhausted";
+  if (daily == null || daily <= 0 || nextWorkday) {
     return (
       <div className="row" style={{ alignItems: "baseline" }}>
         <span className="num" style={{ fontSize: size, fontWeight: 700 }}>{f.aic(today)}</span>
         <span className="muted">AIC today</span><span className="grow" />
         {pace.status === "exhausted" && <span className="faint" style={{ fontSize: 11.5 }}>beyond your Allowance</span>}
+        {nextWorkday && <span className="num muted" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>{budgetLabel(pace)}: {f.short(daily)} AIC</span>}
       </div>
     );
   }
@@ -334,7 +348,7 @@ function gaugeDetails(p: Pace, capped?: boolean): ReactNode {
   );
   const reset = `${f.resetDay(p.cycle.end)} · ${f.plural(Math.ceil(p.remainingDays), "day")}`;
   if (p.allowance == null) {
-    return <div style={{ display: "grid", gap: 3 }}>{row("Used this Cycle", `${f.aic(p.used)} AIC`)}{row("Avg / day", f.aic(p.avgDaily))}{row("Resets", reset)}</div>;
+    return <div style={{ display: "grid", gap: 3 }}>{row("Used this Cycle", `${f.aic(p.used)} AIC`)}{row(`Avg / ${perPaceDay(p)}`, f.aic(p.avgDaily))}{row("Resets", reset)}</div>;
   }
   const left = p.allowance - p.used;
   const ahead = (p.delta ?? 0) > 0;
@@ -345,7 +359,7 @@ function gaugeDetails(p: Pace, capped?: boolean): ReactNode {
       {row(left >= 0 ? "Left" : "Over", `${f.aic(Math.abs(left))} AIC`, left < 0 ? "var(--red-text)" : undefined)}
       {row("Even Pace today", `${f.aic(p.evenPace ?? 0)} AIC`)}
       {p.delta != null && row(ahead ? "Ahead of Even Pace by" : "Under Even Pace by", `${f.short(Math.abs(p.delta))} AIC`, ahead ? "var(--orange-text)" : undefined)}
-      {p.status !== "exhausted" && p.dailyBudget != null && row("Daily Budget", `${f.short(p.dailyBudget)} AIC`)}
+      {p.status !== "exhausted" && p.dailyBudget != null && row(budgetLabel(p), `${f.short(p.dailyBudget)} AIC`)}
       {p.runOutAt ? row("Runs out", f.monthDay(p.runOutAt), "var(--orange-text)") : row("Projected", `${f.aic(p.projected)} AIC`)}
       {row("Resets", reset)}
     </div>

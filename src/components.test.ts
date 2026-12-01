@@ -1,7 +1,7 @@
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { bigNumberSize, menuBarAlertColour, menuBarOf, MenuBarPreview, PaceBar, radioStep, Seg, STATUS, statusMessage } from "./components";
+import { avgLabel, bigNumberSize, budgetLabel, menuBarAlertColour, menuBarOf, MenuBarPreview, PaceBar, radioStep, Seg, STATUS, statusMessage, TodayMeter } from "./components";
 import { buildDemo, DEFAULT_SETTINGS } from "./dev/demo";
 import type { MenuBarLook, Pace, PaceStatus, Snapshot } from "./types";
 
@@ -27,6 +27,39 @@ describe("Exhausted message", () => {
     const msg = text({ ...s, githubPlan: { ...s.githubPlan!, unlimited: true } });
     expect(msg).toContain("Your Allowance is exhausted");
     expect(msg).not.toContain("Entitlement");
+  });
+});
+
+describe("Pace by Workdays", () => {
+  const monday = new Date(2026, 10, 9).getTime();
+  const on = (pace: Partial<Pace>) => { const s = studio(100, 0); return { ...s, pace: { ...s.pace, paceDays: "workdays", budgetDay: null, ...pace } as Pace }; };
+  const saturday = (status: PaceStatus) => on({ status, delta: -12, dailyBudget: 9.375, budgetDay: monday, runOutAt: null });
+
+  it("on a day that is not a Workday, gives the Daily Budget for the next Workday", () => {
+    for (const status of ["under", "onPace", "ahead"] as const) {
+      const msg = text(saturday(status));
+      expect(msg, status).toContain("Next workday (Mon): 9.4 AIC");
+      expect(msg, status).not.toContain("Daily Budget");
+    }
+    expect(budgetLabel(saturday("under").pace)).toBe("Next workday (Mon)");
+  });
+
+  it("on a Workday, gives today's Daily Budget", () => {
+    expect(text(on({ status: "onPace", dailyBudget: 9.375 }))).toBe("Daily Budget: 9.4 AIC.");
+    expect(budgetLabel(on({}).pace)).toBe("Daily Budget");
+  });
+
+  it("speaks of the average per Workday", () => {
+    const ahead = on({ status: "ahead", avgDaily: 14, runOutAt: new Date(2026, 10, 20).getTime(), dailyBudget: 5 });
+    expect(text(ahead)).toContain("At 14 AIC a workday, runs out on");
+    expect(avgLabel(ahead.pace)).toBe("avg / workday");
+    expect(avgLabel({ ...ahead.pace, paceDays: "every-day" })).toBe("avg / day");
+  });
+
+  it("shows today's spending beside the next Workday's budget at the weekend", () => {
+    const html = renderToStaticMarkup(createElement(TodayMeter, { pace: saturday("under").pace, today: 4 })).replace(/<[^>]+>/g, " ");
+    expect(html).toContain("Next workday (Mon): 9.4 AIC");
+    expect(html).not.toContain("left");
   });
 });
 

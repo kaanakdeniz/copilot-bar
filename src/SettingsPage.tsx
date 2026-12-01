@@ -178,6 +178,9 @@ export default function SettingsPage({ snap, update, refresh, busy, refreshFaile
               aria-invalid={allowanceValue === null} onChange={(e) => setAllowance(e.target.value.replace(/[^0-9.]/g, ""))}
               onBlur={commitAllowance} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Allowance in AIC" />
           </Setting>
+          <Setting title="Pace by" help={s.paceDays === "workdays" ? "The Allowance is spread over Workdays, Monday to Friday. AIC spent on other days still counts." : "The Allowance is spread over every day of the Cycle."}>
+            <Seg label="Pace by" radio value={s.paceDays} options={[["workdays", "Workdays"], ["every-day", "Every day"]]} onChange={(paceDays) => update({ paceDays })} />
+          </Setting>
         </div>
 
         <div className="section-title">Notifications</div>

@@ -1,3 +1,4 @@
+use super::pace::PaceDays;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write};
@@ -16,6 +17,8 @@ const DEFAULT_MENU_BAR_ICON: &str = "disc";
 const DEFAULT_MENU_BAR_NUMBER: &str = "pct";
 const DEFAULT_THEME: &str = "system";
 const DEFAULT_PALETTE: &str = "default";
+const WORKDAYS: &str = "workdays";
+const EVERY_DAY: &str = "every-day";
 
 const CYCLE_SUMMARIES: [&str; 2] = ["gauge", "bar"];
 const CYCLE_HEADLINES: [&str; 2] = ["used", "remaining"];
@@ -24,6 +27,7 @@ const MENU_BAR_ICONS: [&str; 4] = ["disc", "ring", "copilot", "progress"];
 const MENU_BAR_NUMBERS: [&str; 4] = ["pct", "used", "left", "used-total"];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 const PALETTES: [&str; 2] = ["default", "colorblind"];
+const PACE_DAYS: [&str; 2] = [WORKDAYS, EVERY_DAY];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -38,6 +42,7 @@ pub struct Settings {
     pub theme: String,
     pub allowance_override: f64,
     pub pace_tolerance_pct: f64,
+    pub pace_days: String,
     pub week_starts_monday: bool,
     pub refresh_minutes: u32,
     pub sources: Sources,
@@ -78,6 +83,7 @@ impl Default for Settings {
             theme: DEFAULT_THEME.into(),
             allowance_override: 0.0,
             pace_tolerance_pct: 5.0,
+            pace_days: WORKDAYS.into(),
             week_starts_monday: true,
             refresh_minutes: 5,
             sources: Sources::default(),
@@ -119,6 +125,7 @@ impl Settings {
         keep_or_default(&mut self.menu_bar_number, &MENU_BAR_NUMBERS, DEFAULT_MENU_BAR_NUMBER);
         keep_or_default(&mut self.theme, &THEMES, DEFAULT_THEME);
         keep_or_default(&mut self.palette, &PALETTES, DEFAULT_PALETTE);
+        keep_or_default(&mut self.pace_days, &PACE_DAYS, WORKDAYS);
         self.allowance_override = self.allowance_override.max(0.0);
         self.text_scale = self.text_scale.clamp(0.9, 1.5);
         self.notifications.burst_aic = self.notifications.burst_aic.clamp(0.0, 10_000.0);
@@ -128,6 +135,15 @@ impl Settings {
         self.notifications.thresholds.sort();
         self.notifications.thresholds.dedup();
         self
+    }
+
+    /// The Pace Days setting; anything but "every-day" means Workdays.
+    pub fn pace_days(&self) -> PaceDays {
+        if self.pace_days == EVERY_DAY {
+            PaceDays::EveryDay
+        } else {
+            PaceDays::Workdays
+        }
     }
 }
 
@@ -305,6 +321,19 @@ mod tests {
         assert!(saved.contains(r#""autoUpdateCheck":false"#), "{saved}");
         let back: Settings = serde_json::from_str(&saved).unwrap();
         assert!(!back.auto_update_check);
+    }
+
+    #[test]
+    fn pace_days_default_to_workdays_and_older_files_load_as_workdays() {
+        assert_eq!(Settings::default().pace_days(), PaceDays::Workdays);
+        let old: Settings = serde_json::from_str(r#"{"refreshMinutes":7}"#).unwrap();
+        assert_eq!(old.sanitized().pace_days(), PaceDays::Workdays);
+        let every: Settings = serde_json::from_str(r#"{"paceDays":"every-day"}"#).unwrap();
+        assert_eq!(every.sanitized().pace_days(), PaceDays::EveryDay);
+        let unknown: Settings = serde_json::from_str(r#"{"paceDays":"fortnightly"}"#).unwrap();
+        let unknown = unknown.sanitized();
+        assert_eq!((unknown.pace_days.as_str(), unknown.pace_days()), ("workdays", PaceDays::Workdays));
+        assert!(serde_json::to_string(&Settings::default()).unwrap().contains(r#""paceDays":"workdays""#));
     }
 
     #[test]

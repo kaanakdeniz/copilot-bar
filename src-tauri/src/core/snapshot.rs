@@ -79,7 +79,7 @@ pub fn build(records: Vec<UsageRecord>, github_plan: Option<GitHubPlan>, setting
         .as_ref()
         .filter(|plan| plan.reset_at.map_or(true, |r| r > now) && plan.reset_at.map_or(true, |r| r <= cycle.end))
         .and_then(|plan| plan.credits_used);
-    let pace = pace::compute(&records, cycle, allowance, counter_this_cycle, now, settings.pace_tolerance_pct / 100.0);
+    let pace = pace::compute(settings.pace_days(), &records, cycle, allowance, counter_this_cycle, now, settings.pace_tolerance_pct / 100.0);
     let entitlement_used_up = entitlement.is_some_and(|e| pace.used >= e);
     let overage = match entitlement {
         Some(e) if permitted => (pace.used - e).max(0.0),
@@ -295,7 +295,8 @@ mod tests {
         // Any time zone: the local day starts before the Cycle, so the previous Cycle's usage that day is not Used.
         let q = github_plan(None, None, "2026-12-01T00:00:00Z");
         let r = vec![rec("oct", "2026-10-31T23:50:00Z", 50.0), rec("nov", "2026-11-01T00:10:00Z", 6.0)];
-        let s = build(r, Some(q), &settings(300.0), Status::default(), ms("2026-11-01T00:30:00Z"));
+        let every_day = Settings { pace_days: "every-day".into(), ..settings(300.0) };
+        let s = build(r, Some(q), &every_day, Status::default(), ms("2026-11-01T00:30:00Z"));
         assert_eq!((s.pace.used, s.pace.used_today), (6.0, 6.0));
         assert_eq!(s.pace.daily_budget, Some(10.0));
     }
@@ -313,5 +314,17 @@ mod tests {
         let q = github_plan(None, None, "2026-12-01T00:00:00Z");
         let s = build(vec![today, yesterday], Some(q), &settings(300.0), Status::default(), local(22, 1, 0));
         assert_eq!((s.pace.used, s.pace.used_today), (27.0, 7.0));
+    }
+
+    #[test]
+    fn pace_follows_the_pace_days_setting() {
+        // Midday UTC on Saturday 7 November is a Saturday within 11 hours of UTC: five Workdays of 21 have elapsed, or seven days of 30.
+        let q = || github_plan(None, None, "2026-12-01T00:00:00Z");
+        let now = ms("2026-11-07T12:00:00Z");
+        let workdays = build(vec![], Some(q()), &settings(210.0), Status::default(), now);
+        assert_eq!((workdays.pace.total_days, workdays.pace.even_pace), (21.0, Some(50.0)));
+        let every_day = Settings { pace_days: "every-day".into(), ..settings(210.0) };
+        let every_day = build(vec![], Some(q()), &every_day, Status::default(), now);
+        assert_eq!((every_day.pace.total_days, every_day.pace.even_pace), (30.0, Some(49.0)));
     }
 }

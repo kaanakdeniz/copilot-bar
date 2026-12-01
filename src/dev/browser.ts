@@ -87,7 +87,7 @@ installBrowserBackend({
       if (Object.keys(patch).length) window.parent.postMessage({ type: "studio-settings", patch }, location.origin);
     }
     const { allowance, ...source } = allowanceOf(settings.allowanceOverride, s.githubPlan);
-    const pace = computePace(s.records, s.pace.cycle, allowance, s.githubPlan?.creditsUsed ?? null, s.now, settings.paceTolerancePct / 100);
+    const pace = computePace(s.records, s.pace.cycle, allowance, s.githubPlan?.creditsUsed ?? null, s.now, settings.paceTolerancePct / 100, settings.paceDays);
     mock = { ...s, settings, ...source, pace, ...overageOf(s.githubPlan, pace.used) };
     emitMock();
   },

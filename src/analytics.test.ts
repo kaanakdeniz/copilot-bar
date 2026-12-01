@@ -102,6 +102,13 @@ describe("pace (demo mirror of the Rust logic)", () => {
     expect(at(2026, 10, 16, 23, 55)).toBe(160);
     expect(at(2026, 10, 17, 0, 0)).toBe(170);
   });
+  it("by Workdays, Even Pace is flat at the weekend and the budget is for Monday", () => {
+    const at = (d: number) => computePace([], cycle, 210, null, new Date(2026, 10, d, 12).getTime(), 0.05, "workdays");
+    expect([at(6).evenPace, at(7).evenPace, at(8).evenPace, at(9).evenPace]).toEqual([50, 50, 50, 60]);
+    expect(at(7).budgetDay).toBe(new Date(2026, 10, 9).getTime());
+    expect(at(7).dailyBudget).toBe(210 / 16);
+    expect(at(9).budgetDay).toBeNull();
+  });
   it("every demo scenario lands on its status", () => {
     expect(demoSnapshot("under").pace.status).toBe("under");
     expect(demoSnapshot("onpace").pace.status).toBe("onPace");

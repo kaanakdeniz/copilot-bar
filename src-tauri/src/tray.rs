@@ -318,7 +318,7 @@ fn ring(c: &mut Canvas, frac: Option<f64>, color: Rgb, fg: Rgb) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::pace::{compute, Cycle};
+    use crate::core::pace::{compute, Cycle, PaceDays};
     use crate::core::updater::UpdateState;
 
     fn pace(status_used: f64) -> Pace {
@@ -326,7 +326,7 @@ mod tests {
         let mut r = crate::core::model::UsageRecord::new("a".into(), 1000, crate::core::model::Client::CopilotCli, "m");
         r.aic = Some(status_used);
         // Midday of day 15 of 30, so Even Pace covers exactly half the Cycle.
-        compute(&[r], cycle, Some(200.0), None, 29 * 43_200_000, 0.05)
+        compute(PaceDays::EveryDay, &[r], cycle, Some(200.0), None, 29 * 43_200_000, 0.05)
     }
 
     fn mb(display: &str, icon: &str, number: &str) -> Settings {

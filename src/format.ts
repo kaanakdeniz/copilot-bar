@@ -85,6 +85,7 @@ export function niceScale(max: number, ticks = 3): { max: number; step: number }
 }
 
 export const monthDay = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export const weekday = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "short" });
 export const weekdayDate = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 export const longDate = (ts: number) => new Date(ts).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 export const monthName = (ts: number) => new Date(ts).toLocaleDateString(undefined, { month: "long" });

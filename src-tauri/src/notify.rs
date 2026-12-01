@@ -1,6 +1,6 @@
 use crate::core::collector::Snapshot;
 use crate::core::format::{fmt_aic, fmt_days};
-use crate::core::pace::{Pace, Status};
+use crate::core::pace::{Pace, PaceDays, Status};
 use crate::core::settings::{data_dir, write_private, Notifications};
 use jiff::{tz::TimeZone, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,10 @@ fn day_label(epoch_ms: i64, tz: TimeZone) -> Option<String> {
     Some(Timestamp::from_millisecond(epoch_ms).ok()?.to_zoned_datetime(tz).strftime("%b %-d").to_string())
 }
 
+fn weekday_label(epoch_ms: i64, tz: TimeZone) -> Option<String> {
+    Some(Timestamp::from_millisecond(epoch_ms).ok()?.to_zoned_datetime(tz).strftime("%a").to_string())
+}
+
 fn threshold_alert(snap: &Snapshot, top: u32) -> (String, String) {
     let p = &snap.pace;
     let title = format!("Copilot: {top}% of your Allowance used");
@@ -59,8 +63,16 @@ fn threshold_alert(snap: &Snapshot, top: u32) -> (String, String) {
 
 fn pace_alert(p: &Pace) -> (String, String) {
     let when = p.run_out_at.and_then(|ms| day_label(ms, TimeZone::system()));
+    let per = match p.pace_days {
+        PaceDays::Workdays => "workday",
+        PaceDays::EveryDay => "day",
+    };
+    let budget = |daily: f64| match p.budget_day.and_then(|ms| weekday_label(ms, TimeZone::system())) {
+        Some(day) => format!("Next workday ({day}): {} AIC.", fmt_aic(daily)),
+        None => format!("Today's Daily Budget is {} AIC.", fmt_aic(daily)),
+    };
     let body = match (when, p.daily_budget) {
-        (Some(w), Some(daily)) => format!("At {} AIC a day your Allowance runs out on {w}. Today's Daily Budget is {} AIC.", fmt_aic(p.avg_daily), fmt_aic(daily)),
+        (Some(w), Some(daily)) => format!("At {} AIC a {per} your Allowance runs out on {w}. {}", fmt_aic(p.avg_daily), budget(daily)),
         _ => "You're using AIC faster than Even Pace.".into(),
     };
     ("Copilot: Ahead of Even Pace".into(), body)
@@ -172,7 +184,7 @@ mod tests {
         Snapshot {
             records: vec![],
             github_plan: None,
-            pace: compute(&[r], cycle, Some(200.0), None, 15 * 86_400_000, 0.05),
+            pace: compute(PaceDays::EveryDay, &[r], cycle, Some(200.0), None, 15 * 86_400_000, 0.05),
             allowance_source: crate::core::snapshot::AllowanceSource::Custom,
             allowance_capped: false,
             entitlement_used_up: false,
@@ -280,6 +292,23 @@ mod tests {
         let on = due(&plan_snap(276.0, 300.0, true, 0.0), &mut b);
         assert_eq!(off, on);
         assert!(off[0].0.contains("90%"));
+    }
+
+    #[test]
+    fn the_pace_alert_speaks_of_workdays_and_the_next_workdays_budget() {
+        let ms = |t: &str| crate::core::model::epoch_ms(t).unwrap();
+        let mut p = snap(185.0).pace;
+        p.avg_daily = 14.0;
+        p.daily_budget = Some(9.5);
+        p.run_out_at = Some(ms("2026-11-20T12:00:00Z"));
+        let (_, every_day) = pace_alert(&p);
+        assert_eq!(every_day, "At 14.0 AIC a day your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
+        p.pace_days = PaceDays::Workdays;
+        let (_, workday) = pace_alert(&p);
+        assert_eq!(workday, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
+        p.budget_day = Some(ms("2026-11-09T12:00:00Z"));
+        let (_, weekend) = pace_alert(&p);
+        assert_eq!(weekend, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Next workday (Mon): 9.50 AIC.");
     }
 
     #[test]

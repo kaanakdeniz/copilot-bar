@@ -5,7 +5,7 @@ import {
   type Dim, type Interval, type Metric,
 } from "./analytics";
 import { api } from "./backend";
-import { Amount, CAPPED_NOTE, colorMap, CopilotIcon, Icon, Seg, StackedBars, StatusChip, UNLOGGED_NOTE, useTip, useWidth } from "./components";
+import { Amount, budgetLabel, CAPPED_NOTE, colorMap, CopilotIcon, Icon, Seg, perPaceDay, StackedBars, StatusChip, UNLOGGED_NOTE, useTip, useWidth } from "./components";
 import * as f from "./format";
 import SettingsPage from "./SettingsPage";
 import { messageOf } from "./settingsModel";
@@ -157,10 +157,10 @@ function Overview({ snap, iv, clients, rangeTitle }: P & { rangeTitle: string })
         </div>
         <PaceChart snap={snap} />
         <div className="tiles" style={{ marginTop: 12, gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-          <Mini l="Avg / day" v={f.aic(p.avgDaily)} />
+          <Mini l={`Avg / ${perPaceDay(p)}`} v={f.aic(p.avgDaily)} />
           <Mini l="Weekly avg" v={f.aic(p.weeklyAvg)} />
           <Mini l="Projected" v={f.aic(p.projected)} c={over ? "var(--orange-text)" : undefined} />
-          <Mini l="Daily Budget" v={p.dailyBudget != null && p.status !== "exhausted" ? f.aic(p.dailyBudget) : "–"} />
+          <Mini l={budgetLabel(p)} v={p.dailyBudget != null && p.status !== "exhausted" ? f.aic(p.dailyBudget) : "–"} />
         </div>
       </div>
       <div className="tiles" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
