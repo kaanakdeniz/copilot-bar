@@ -1,7 +1,7 @@
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import {
-  addDays, breakdown, CLIENT_NAMES, clientsIn, cycleDayTotals, cycleDays, DAY, dailyStacks, dayFromKey, dayKey, groupLabel, modelName, previousCycle, projectShares, projectTotals, rangeDays, rangeInterval, rangeOrDefault, RANGES, recordsFor, sessionSummaries, startOfDay, total, UNLOGGED, UNLOGGED_MIN_AIC, unloggedIn, usageCsv,
+  addDays, breakdown, CLIENT_NAMES, clientsIn, cycleDayTotals, cycleDays, DAY, dailyStacks, dayFromKey, evenPaceByDay, dayKey, groupLabel, modelName, previousCycle, projectShares, projectTotals, rangeDays, rangeInterval, rangeOrDefault, RANGES, recordsFor, sessionSummaries, startOfDay, total, UNLOGGED, UNLOGGED_MIN_AIC, unloggedIn, usageCsv,
   type Dim, type Interval, type Metric,
 } from "./analytics";
 import { api } from "./backend";
@@ -243,6 +243,7 @@ interface PaceSeries {
   used: number[];
   prev: number[];
   hasPrev: boolean;
+  even: number[];
   scale: { max: number; step: number };
 }
 
@@ -258,7 +259,8 @@ function paceSeries(snap: Snapshot): PaceSeries {
   const prev = cycleDays(prevCycle).slice(0, days.length).map((d) => (pc += prevBy.get(dayKey(d)) ?? 0));
   const hasPrev = pc > 0;
   const scale = f.niceScale(Math.max(p.allowance ?? 0, p.projected, p.used, hasPrev ? pc : 0, 1e-9) * 1.04, 4);
-  return { pace: p, days, used, prev, hasPrev, scale };
+  const even = p.allowance == null ? [] : evenPaceByDay(days, p.allowance, p.paceDays, snap.settings.workdays);
+  return { pace: p, days, used, prev, hasPrev, even, scale };
 }
 
 const paceSummary = (p: Pace) => {
@@ -289,7 +291,7 @@ function PaceChart({ snap }: { snap: Snapshot }) {
 function PaceSvg({ series, width: W }: { series: PaceSeries; width: number }) {
   const tip = useTip();
   const H = 210, pad = { l: 34, r: 8, t: 12, b: 20 };
-  const { pace: p, days, used, prev, hasPrev, scale } = series;
+  const { pace: p, days, used, prev, hasPrev, even, scale } = series;
   const gap = p.unlogged;
   const max = scale.max;
   const last = used.length - 1;
@@ -306,7 +308,7 @@ function PaceSvg({ series, width: W }: { series: PaceSeries; width: number }) {
           tip.show(e, <><b>{f.weekdayDate(days[i])}</b>
             {i <= last && <div className="num">Logged: {f.aic(used[i])}</div>}
             {i === last && gap > UNLOGGED_MIN_AIC && <div className="num">GitHub total: {f.aic(p.used)}</div>}
-            {p.allowance != null && <div className="num muted">Even Pace: {f.aic((p.allowance * (i + 1)) / days.length)}</div>}
+            {p.allowance != null && <div className="num muted">Even Pace: {f.aic(even[i])}</div>}
             {hasPrev && prev[i] != null && <div className="num muted">Last Cycle: {f.aic(prev[i])}</div>}</>);
         }} onMouseLeave={tip.hide}>
         {Array.from({ length: Math.round(max / scale.step) + 1 }, (_, i) => i * scale.step).map((v, i) => (
@@ -319,7 +321,7 @@ function PaceSvg({ series, width: W }: { series: PaceSeries; width: number }) {
           <>
             <line x1={pad.l} x2={W - pad.r} y1={y(p.allowance)} y2={y(p.allowance)} stroke="var(--red)" strokeOpacity={0.6} />
             <text x={pad.l + 4} y={y(p.allowance) - 5} fontSize={10} fill="var(--muted)">Allowance {f.aic(p.allowance)}</text>
-            <path d={`M${x(0)},${y(p.allowance / days.length)} L${x(days.length - 1)},${y(p.allowance)}`} stroke="var(--muted)" strokeOpacity={0.8} strokeDasharray="4 3" fill="none" />
+            <path d={line(even)} stroke="var(--muted)" strokeOpacity={0.8} strokeDasharray="4 3" fill="none" />
           </>
         )}
         {last >= 0 && <path d={`M${x(last)},${y(p.used)} L${x(days.length - 1)},${y(Math.max(p.used, p.projected))}`} stroke={p.allowance != null && p.projected > p.allowance ? "var(--orange)" : "var(--accent)"} strokeWidth={1.5} strokeDasharray="5 3" fill="none" />}

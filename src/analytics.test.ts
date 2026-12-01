@@ -178,6 +178,28 @@ describe("cycleDays", () => {
   });
 });
 
+describe("evenPaceByDay: Even Pace at the end of each day of the Cycle", () => {
+  const nov = async () => (await import("./analytics")).cycleDays({ start: new Date(2026, 10, 1).getTime(), end: new Date(2026, 11, 1).getTime() });
+
+  it("grows by an equal share every day when Pace Days is every day", async () => {
+    const { evenPaceByDay } = await import("./analytics");
+    const even = evenPaceByDay(await nov(), 300, "every-day", [1, 2, 3, 4, 5]);
+    expect(even[0]).toBeCloseTo(10);
+    expect(even[29]).toBeCloseTo(300);
+  });
+
+  it("grows only on Workdays and stays flat at the weekend", async () => {
+    const { evenPaceByDay } = await import("./analytics");
+    // November 2026 has 21 Workdays (Monday to Friday); 1 November is a Sunday.
+    const even = evenPaceByDay(await nov(), 210, "workdays", [1, 2, 3, 4, 5]);
+    expect(even[0]).toBe(0); // Sun 1 Nov
+    expect(even[1]).toBeCloseTo(10); // Mon 2 Nov
+    expect(even[6]).toBeCloseTo(50); // Fri 6 Nov
+    expect(even[7]).toBeCloseTo(50); // Sat 7 Nov
+    expect(even[29]).toBeCloseTo(210); // Mon 30 Nov
+  });
+});
+
 describe("weekLayout: how many week rows a month's calendar needs", () => {
   const month = async (y: number, m: number) => (await import("./analytics")).cycleDays({ start: new Date(y, m, 1).getTime(), end: new Date(y, m + 1, 1).getTime() });
   const layout = async (y: number, m: number, mondayFirst: boolean) => (await import("./analytics")).weekLayout(await month(y, m), mondayFirst);

@@ -1,5 +1,5 @@
 
-import type { Client, RangeKey, Snapshot, UsageRecord } from "./types";
+import type { Client, PaceDays, RangeKey, Snapshot, UsageRecord } from "./types";
 
 export const DAY = 86_400_000;
 
@@ -220,6 +220,15 @@ export function cycleDays(cycle: { start: number; end: number }): number[] {
     if (mid >= cycle.start && mid < cycle.end) out.push(t);
   }
   return out;
+}
+
+/** Even Pace at the end of each of the Cycle's days: the Allowance shared evenly over its Pace Days. */
+export function evenPaceByDay(days: number[], allowance: number, paceDays: PaceDays, workdays: number[]): number[] {
+  const isPaceDay = (d: number) => paceDays === "every-day" || workdays.includes(new Date(d).getDay());
+  const count = days.filter(isPaceDay).length;
+  const share = allowance / (count || days.length || 1);
+  let sum = 0;
+  return days.map((d) => (sum += !count || isPaceDay(d) ? share : 0));
 }
 
 export function weekLayout(days: number[], weekStartsMonday: boolean): { lead: number; rows: number } {
