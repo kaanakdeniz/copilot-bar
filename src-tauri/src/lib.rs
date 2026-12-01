@@ -442,6 +442,27 @@ fn toggle_popover(app: &AppHandle) {
     });
 }
 
+/// The popover joins every Space as a full-screen auxiliary window, so it opens over a
+/// full-screen app on the active Space instead of macOS switching to another Space.
+#[cfg(target_os = "macos")]
+fn popover_collection_behavior() -> objc2_app_kit::NSWindowCollectionBehavior {
+    use objc2_app_kit::NSWindowCollectionBehavior as B;
+    B::CanJoinAllSpaces | B::FullScreenAuxiliary
+}
+
+#[cfg(target_os = "macos")]
+fn join_all_spaces(w: &tauri::WebviewWindow) {
+    use objc2_app_kit::NSWindow;
+    if objc2::MainThreadMarker::new().is_none() {
+        log::line("popover Spaces behaviour not set: not on the main thread");
+        return;
+    }
+    let Ok(ptr) = w.ns_window() else { return };
+    // SAFETY: Tauri keeps the NSWindow alive for as long as the webview window exists, and we are on the main thread.
+    let ns = unsafe { &*(ptr as *const NSWindow) };
+    ns.setCollectionBehavior(popover_collection_behavior());
+}
+
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn set_dev_dock_icon() {
     use objc2::{AllocAnyThread, MainThreadMarker};
@@ -761,6 +782,7 @@ pub fn run() {
             {
                 use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState};
                 let _ = apply_vibrancy(&popover, NSVisualEffectMaterial::Popover, Some(NSVisualEffectState::Active), Some(12.0));
+                join_all_spaces(&popover);
             }
             let handle = app.handle().clone();
             popover.on_window_event(move |e| match e {
@@ -898,6 +920,17 @@ mod tests {
         assert_eq!(settle_check(&available, Trigger::Manual, failed.clone()), failed, "a manual check shows its error");
         assert_eq!(checking_state(&UpdateState::UpToDate, Trigger::Scheduled), Some(UpdateState::Checking));
         assert_eq!(settle_check(&UpdateState::UpToDate, Trigger::Scheduled, failed.clone()), failed);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_popover_joins_the_active_space_even_over_a_full_screen_app() {
+        use objc2_app_kit::NSWindowCollectionBehavior as B;
+        let b = popover_collection_behavior();
+        assert!(b.contains(B::CanJoinAllSpaces), "shows on whichever Space is active");
+        assert!(b.contains(B::FullScreenAuxiliary), "may sit over a full-screen app");
+        assert!(!b.contains(B::MoveToActiveSpace), "AppKit rejects it together with CanJoinAllSpaces");
+        assert!(!b.contains(B::FullScreenPrimary), "the popover never goes full screen itself");
     }
 
     #[test]

@@ -86,11 +86,21 @@ describe("pace (demo mirror of the Rust logic)", () => {
   const cycle = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
   it("ahead of pace projects a run-out date", () => {
     const rs = Array.from({ length: 15 }, (_, i) => rec(String(i), new Date(Date.UTC(2026, 10, i + 1, 10)).toISOString(), "cli", "m", 40));
-    const p = computePace(rs, cycle, 1000, null, Date.UTC(2026, 10, 16), 0.05);
+    // Midday on 15 November: 15 local days elapsed, including today, and 15 to go.
+    const p = computePace(rs, cycle, 1000, null, Date.UTC(2026, 10, 15, 12), 0.05);
     expect(p.status).toBe("ahead");
     expect(p.used).toBe(600);
+    expect(p.elapsedDays).toBe(15);
+    expect(p.evenPace).toBe(500);
     expect(p.projected).toBe(1200);
-    expect(p.runOutAt).toBe(Date.UTC(2026, 10, 26));
+    // At 40 a day the 25th day spends the last of the 1000.
+    expect(p.runOutAt).toBe(new Date(2026, 10, 25).getTime());
+  });
+  it("Even Pace grows by a day's share at local midnight", () => {
+    const at = (y: number, m: number, d: number, h: number, min: number) => computePace([], cycle, 300, null, new Date(y, m, d, h, min).getTime(), 0.05).evenPace;
+    expect(at(2026, 10, 16, 0, 5)).toBe(160);
+    expect(at(2026, 10, 16, 23, 55)).toBe(160);
+    expect(at(2026, 10, 17, 0, 0)).toBe(170);
   });
   it("every demo scenario lands on its status", () => {
     expect(demoSnapshot("under").pace.status).toBe("under");

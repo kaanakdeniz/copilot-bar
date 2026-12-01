@@ -1,5 +1,5 @@
 
-import { DAY, recordsFor, startOfDay } from "../analytics";
+import { DAY, cycleDays, recordsFor, startOfDay } from "../analytics";
 import type { Client, Pace, PaceStatus, GitHubPlan, SessionRef, Settings, Snapshot, UsageRecord } from "../types";
 
 const MODELS = [
@@ -35,13 +35,16 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   const sum = (a: number, b: number) => credits.filter((r) => r.ts >= a && r.ts < b).reduce((s, r) => s + (r.aic ?? 0), 0);
   const loggedAic = sum(cycle.start, Math.min(now, cycle.end));
   const used = Math.max(loggedAic, reported ?? 0);
-  const totalDays = (cycle.end - cycle.start) / DAY;
-  const elapsed = Math.min(totalDays, Math.max(0, (now - cycle.start) / DAY));
-  const remaining = Math.max(0, totalDays - elapsed);
+  // Whole local days of the Cycle, by the local-midday rule; today counts from its start.
+  const days = cycleDays(cycle);
+  const today = Math.min(Math.max(startOfDay(Math.min(Math.max(now, cycle.start), cycle.end)), days[0]), days[days.length - 1]);
+  const totalDays = days.length;
+  const elapsed = days.filter((d) => d <= today).length;
+  const remaining = Math.min((cycle.end - cycle.start) / DAY, Math.max(0, (cycle.end - now) / DAY));
   const avg = used / Math.max(1, elapsed);
-  const projected = used + avg * remaining;
-  const recentStart = Math.max(cycle.start, now - 7 * DAY);
-  const avgRecentRaw = sum(recentStart, now) / Math.max(1, (now - recentStart) / DAY);
+  const projected = used + avg * (totalDays - elapsed);
+  const localDaysElapsed = Math.round((startOfDay(Math.min(now, cycle.end - 1)) - startOfDay(cycle.start)) / DAY) + 1;
+  const weeklyAvg = used / Math.max(1, localDaysElapsed / 7);
   const active = new Set(credits.filter((r) => r.ts >= cycle.start && r.ts < now && (r.aic ?? 0) > 0).map((r) => startOfDay(r.ts))).size;
   const todayStart = Math.max(startOfDay(now), cycle.start);
   const usedToday = sum(todayStart, now);
@@ -52,11 +55,11 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
     delta = used - evenPace;
     dailyBudget = Math.max(0, allowance - (used - usedToday)) / Math.max(1, Math.ceil((cycle.end - todayStart) / DAY));
     status = used >= allowance ? "exhausted" : Math.abs(delta) <= allowance * tolerance ? "onPace" : delta > 0 ? "ahead" : "under";
-    if (avg > 0 && projected > allowance && used < allowance) runOutAt = cycle.start + (allowance / avg) * DAY;
+    if (avg > 0 && projected > allowance && used < allowance) runOutAt = Math.max(cycle.start, days[Math.ceil(allowance / avg) - 1]);
   }
   return {
     cycle, used, loggedAic, unlogged: Math.max(0, used - loggedAic), allowance: allowance && allowance > 0 ? allowance : null, totalDays, elapsedDays: elapsed, remainingDays: remaining,
-    avgDaily: avg, avgRecent: avgRecentRaw * (loggedAic > 0 && used > loggedAic ? used / loggedAic : 1), avgPerActiveDay: active ? used / active : 0, activeDays: active, projected, evenPace, delta,
+    avgDaily: avg, weeklyAvg, avgPerActiveDay: active ? used / active : 0, activeDays: active, projected, evenPace, delta,
     usedToday, lastHour, dailyBudget, runOutAt, status, fracUsed: allowance ? used / allowance : null, fracElapsed: totalDays ? elapsed / totalDays : 0,
   };
 }

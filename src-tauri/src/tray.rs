@@ -325,7 +325,8 @@ mod tests {
         let cycle = Cycle { start: 0, end: 30 * 86_400_000 };
         let mut r = crate::core::model::UsageRecord::new("a".into(), 1000, crate::core::model::Client::CopilotCli, "m");
         r.aic = Some(status_used);
-        compute(&[r], cycle, Some(200.0), None, 15 * 86_400_000, 0.05)
+        // Midday of day 15 of 30, so Even Pace covers exactly half the Cycle.
+        compute(&[r], cycle, Some(200.0), None, 29 * 43_200_000, 0.05)
     }
 
     fn mb(display: &str, icon: &str, number: &str) -> Settings {
