@@ -92,7 +92,7 @@ test_installs_a_verified_release() {
   local name="installs the verified release over the old app"
   setup; run
   if [[ $STATUS -eq 0 && "$(installed)" == new && "$OUT" == *"Installed $DEST/CopilotBar.app"* ]] &&
-     grep -qx "attestation verify .*/CopilotBar.app.tar.gz --repo kaanakdeniz/copilot-bar --hostname github.com" "$GH_CALLS" &&
+     grep -qx "attestation verify .*/CopilotBar.app.tar.gz --repo kaanakdeniz/copilot-bar --signer-workflow kaanakdeniz/copilot-bar/.github/workflows/release.yml --hostname github.com" "$GH_CALLS" &&
      grep -qx "release download --repo github.com/kaanakdeniz/copilot-bar --pattern CopilotBar.app.tar.gz --dir .*" "$GH_CALLS"; then
     pass "$name"
   else

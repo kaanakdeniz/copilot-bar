@@ -49,14 +49,14 @@ Then:
 curl -fsSL https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh | sh
 ```
 
-The [script](install.sh) downloads the latest release with `gh`, checks that it was built by this repository's release workflow (`gh attestation verify`), and only then installs it into `/Applications`, or `~/Applications` if you have no admin rights. If any step fails, your current app is left as it was. Want to read it first? `curl -fsSLO https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh`, read it, then `sh install.sh`.
+The [script](install.sh) downloads the latest release with `gh`, checks that it was built by this repository's release workflow (`gh attestation verify --signer-workflow`), and only then installs it into `/Applications`, or `~/Applications` if you have no admin rights. If any step fails, your current app is left as it was. Want to read it first? `curl -fsSLO https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh`, read it, then `sh install.sh`.
 
 After that, CopilotBar updates itself. Every update must carry a signature from this project's key.
 
 <details>
 <summary>Other ways to install</summary>
 
-**DMG.** Download `CopilotBar_<version>_universal.dmg` from the [releases page](https://github.com/kaanakdeniz/copilot-bar/releases) and drag CopilotBar onto Applications. Releases aren't notarized, so the first launch needs **System Settings → Privacy & Security → Open Anyway**. Each release has a `SHA256SUMS` file and a build-provenance attestation you can check with `gh attestation verify <file> --repo kaanakdeniz/copilot-bar`.
+**DMG.** Download `CopilotBar_<version>_universal.dmg` from the [releases page](https://github.com/kaanakdeniz/copilot-bar/releases) and drag CopilotBar onto Applications. Releases aren't notarized, so the first launch needs **System Settings → Privacy & Security → Open Anyway**. Each release has a `SHA256SUMS` file and a build-provenance attestation you can check with `gh attestation verify <file> --repo kaanakdeniz/copilot-bar --signer-workflow kaanakdeniz/copilot-bar/.github/workflows/release.yml`.
 
 **From source.** With the Xcode Command Line Tools and Node.js 22.12+:
 
