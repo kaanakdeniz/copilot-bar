@@ -43,8 +43,8 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   const remaining = Math.min((cycle.end - cycle.start) / DAY, Math.max(0, (cycle.end - now) / DAY));
   const avg = used / Math.max(1, elapsed);
   const projected = used + avg * (totalDays - elapsed);
-  const recentStart = Math.max(cycle.start, now - 7 * DAY);
-  const avgRecentRaw = sum(recentStart, now) / Math.max(1, (now - recentStart) / DAY);
+  const localDaysElapsed = Math.round((startOfDay(Math.min(now, cycle.end - 1)) - startOfDay(cycle.start)) / DAY) + 1;
+  const weeklyAvg = used / Math.max(1, localDaysElapsed / 7);
   const active = new Set(credits.filter((r) => r.ts >= cycle.start && r.ts < now && (r.aic ?? 0) > 0).map((r) => startOfDay(r.ts))).size;
   const todayStart = Math.max(startOfDay(now), cycle.start);
   const usedToday = sum(todayStart, now);
@@ -59,7 +59,7 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   }
   return {
     cycle, used, loggedAic, unlogged: Math.max(0, used - loggedAic), allowance: allowance && allowance > 0 ? allowance : null, totalDays, elapsedDays: elapsed, remainingDays: remaining,
-    avgDaily: avg, avgRecent: avgRecentRaw * (loggedAic > 0 && used > loggedAic ? used / loggedAic : 1), avgPerActiveDay: active ? used / active : 0, activeDays: active, projected, evenPace, delta,
+    avgDaily: avg, weeklyAvg, avgPerActiveDay: active ? used / active : 0, activeDays: active, projected, evenPace, delta,
     usedToday, lastHour, dailyBudget, runOutAt, status, fracUsed: allowance ? used / allowance : null, fracElapsed: totalDays ? elapsed / totalDays : 0,
   };
 }

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 const MS_PER_DAY: i64 = 86_400_000;
 const DAY_MS: f64 = MS_PER_DAY as f64;
-const RECENT_WINDOW: i64 = 7 * MS_PER_DAY;
+const DAYS_PER_WEEK: f64 = 7.0;
 const MS_PER_HOUR: i64 = 3_600_000;
 const LAST_HOUR: i64 = MS_PER_HOUR;
 const NOON: i8 = 12;
@@ -61,7 +61,7 @@ pub struct Pace {
     pub elapsed_days: f64,
     pub remaining_days: f64,
     pub avg_daily: f64,
-    pub avg_recent: f64,
+    pub weekly_avg: f64,
     pub avg_per_active_day: f64,
     pub active_days: u32,
     pub projected: f64,
@@ -188,12 +188,24 @@ fn sum_inclusive(credits: &[&UsageRecord], from: i64, until: i64) -> f64 {
     credits.iter().filter(|r| r.ts >= from && (r.ts < until || r.ts == from)).map(|r| r.aic.unwrap_or(0.0)).sum()
 }
 
-fn unlogged_scale(used: f64, logged: f64) -> f64 {
-    if logged > 0.0 && used > logged {
-        used / logged
-    } else {
-        1.0
+fn first_local_day(cycle: Cycle, zone: &TimeZone) -> Date {
+    let mut day = local_date(cycle.start, zone);
+    while local_midday(day, zone) < cycle.start {
+        day = day.tomorrow().expect("date in range");
     }
+    day
+}
+
+/// Local days of the Cycle up to and including today.
+fn days_elapsed(now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
+    let first = first_local_day(cycle, zone);
+    let today = local_date(now.min(cycle.end - 1), zone);
+    let days = first.until(today).map(|span| span.get_days()).unwrap_or(0) + 1;
+    days.max(0) as f64
+}
+
+fn weekly_avg(used: f64, now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
+    used / (days_elapsed(now, cycle, zone) / DAYS_PER_WEEK).max(1.0)
 }
 
 fn allowance_pace(allowance: f64, progress: &Progress, zone: &TimeZone, tolerance: f64) -> AllowancePace {
@@ -255,10 +267,6 @@ fn compute_in(
     let avg = used / elapsed.max(1.0);
     let projected = used + avg * (days.total - days.elapsed) as f64;
 
-    let recent_start = cycle.start.max(now - RECENT_WINDOW);
-    let recent_days = ((now - recent_start) as f64 / DAY_MS).max(1.0);
-    let recent = sum_inclusive(&credits, recent_start, now);
-
     let active: HashSet<i64> = credits
         .iter()
         .filter(|r| r.ts >= cycle.start && r.ts < now_c && r.aic.unwrap_or(0.0) > 0.0)
@@ -289,7 +297,7 @@ fn compute_in(
         elapsed_days: elapsed,
         remaining_days: remaining,
         avg_daily: avg,
-        avg_recent: recent / recent_days * unlogged_scale(used, logged_aic),
+        weekly_avg: weekly_avg(used, now, cycle, zone),
         avg_per_active_day: if active.is_empty() { 0.0 } else { used / active.len() as f64 },
         active_days: active.len() as u32,
         projected,
@@ -387,7 +395,32 @@ mod tests {
         assert_eq!(p.active_days, 15);
         // At 40 a day the 25th day, 25 November, spends the last of the 1000.
         assert_eq!(p.run_out_at, Some(ms("2026-11-25T00:00:00Z")));
-        assert!((p.avg_recent - 40.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn weekly_avg_is_used_over_the_weeks_elapsed_with_a_one_week_minimum() {
+        let zone = zone_named("UTC");
+        let r = [rec("a", "2026-11-01T10:00:00Z", Some(70.0))];
+        let weekly = |civil: &str, reported: Option<f64>| {
+            compute_in(&zone, &r, nov(), Some(1000.0), reported, local(civil, &zone), TOLERANCE).weekly_avg
+        };
+        // Day 2 of the Cycle: divided by one week, not two days.
+        assert_eq!(weekly("2026-11-02T09:00:00", None), 70.0);
+        // Day 14: two weeks.
+        assert_eq!(weekly("2026-11-14T09:00:00", None), 35.0);
+        // Day 21: three weeks.
+        assert_eq!(weekly("2026-11-21T23:00:00", None), 70.0 / 3.0);
+        // GitHub's reported usage above Logged AIC is used instead.
+        assert_eq!(weekly("2026-11-14T09:00:00", Some(140.0)), 70.0);
+    }
+
+    #[test]
+    fn weekly_avg_counts_local_days_of_the_cycle() {
+        // In Auckland the first local day of the November Cycle is 2 November (its midday is in the Cycle).
+        let zone = zone_named("Pacific/Auckland");
+        let r = [rec("a", "2026-11-02T10:00:00Z", Some(140.0))];
+        let p = compute_in(&zone, &r, nov(), None, None, local("2026-11-15T09:00:00", &zone), TOLERANCE);
+        assert_eq!(p.weekly_avg, 70.0);
     }
 
     #[test]
