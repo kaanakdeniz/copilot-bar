@@ -1,4 +1,4 @@
-use crate::core::format::fmt_aic;
+use crate::core::format::{fmt_aic, fmt_pct, NumberStyle};
 use crate::core::pace::{Pace, Status};
 use crate::core::settings::Settings;
 
@@ -121,14 +121,14 @@ fn status_label(status: Status) -> &'static str {
     }
 }
 
-pub fn look(settings: &Settings, pace: &Pace, dark_menu_bar: bool) -> TrayLook {
+pub fn look(settings: &Settings, pace: &Pace, dark_menu_bar: bool, numbers: &NumberStyle) -> TrayLook {
     let display = settings.menu_bar_display.as_str();
     let ink = icon_ink(settings, pace, dark_menu_bar);
-    let title = (display != "icon").then(|| number_text(&settings.menu_bar_number, pace));
-    let used = fmt_aic(pace.used);
+    let title = (display != "icon").then(|| number_text(&settings.menu_bar_number, pace, numbers));
+    let used = fmt_aic(pace.used, numbers);
     let status = status_label(pace.status);
     let tooltip = match (pace.allowance, pace.frac_used) {
-        (Some(b), Some(f)) => format!("Copilot: {used} of {} AIC Allowance used ({:.0}%) · {status}", fmt_aic(b), f * 100.0),
+        (Some(b), Some(f)) => format!("Copilot: {used} of {} AIC Allowance used ({}) · {status}", fmt_aic(b, numbers), fmt_pct(f, numbers)),
         _ => format!("Copilot: {used} AIC used this Cycle · {status}"),
     };
     if display == "number" {
@@ -146,15 +146,15 @@ pub fn look(settings: &Settings, pace: &Pace, dark_menu_bar: bool) -> TrayLook {
     TrayLook { icon: Some(Icon { rgba, width, height }), template: ink.is_template(), title, tooltip }
 }
 
-fn number_text(number: &str, pace: &Pace) -> String {
-    let used = fmt_aic(pace.used);
+fn number_text(number: &str, pace: &Pace, numbers: &NumberStyle) -> String {
+    let used = fmt_aic(pace.used, numbers);
     match (number, pace.allowance) {
         ("used", _) => used,
-        ("left", Some(b)) if pace.used <= b => format!("{} left", fmt_aic(b - pace.used)),
-        ("left", Some(b)) => format!("{} over", fmt_aic(pace.used - b)),
-        ("pct", Some(_)) => format!("{:.0}%", pace.frac_used.unwrap_or(0.0) * 100.0),
+        ("left", Some(b)) if pace.used <= b => format!("{} left", fmt_aic(b - pace.used, numbers)),
+        ("left", Some(b)) => format!("{} over", fmt_aic(pace.used - b, numbers)),
+        ("pct", Some(_)) => fmt_pct(pace.frac_used.unwrap_or(0.0), numbers),
         ("left" | "pct", None) => used,
-        (_, Some(b)) => format!("{used} / {}", fmt_aic(b)),
+        (_, Some(b)) => format!("{used} / {}", fmt_aic(b, numbers)),
         (_, None) => format!("{used} AIC"),
     }
 }
@@ -457,6 +457,19 @@ mod tests {
             .max_by_key(|p| p[0].max(p[1]).max(p[2]) as i32 - p[0].min(p[1]).min(p[2]) as i32)
             .map(|p| [p[0], p[1], p[2]])
             .unwrap()
+    }
+
+    fn look(settings: &Settings, pace: &Pace, dark_menu_bar: bool) -> TrayLook {
+        super::look(settings, pace, dark_menu_bar, &NumberStyle::default())
+    }
+
+    #[test]
+    fn the_label_and_tooltip_follow_the_locale() {
+        let tr = NumberStyle { decimal: ",".into(), group: ".".into(), percent_prefix: "%".into(), percent_suffix: String::new() };
+        let t = |n: &str, used: f64| super::look(&mb("icon-number", "disc", n), &pace(used), false, &tr);
+        assert_eq!(t("pct", 100.0).title.unwrap(), "%50");
+        assert_eq!(t("left", 250.0).title.unwrap(), "50,0 over");
+        assert_eq!(t("pct", 50.0).tooltip, "Copilot: 50,0 of 200 AIC Allowance used (%25) · Under");
     }
 
     #[test]

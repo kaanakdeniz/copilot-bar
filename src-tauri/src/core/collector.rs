@@ -132,7 +132,8 @@ impl Collector {
     }
 
     pub fn snapshot(&self, settings: &Settings) -> Snapshot {
-        snapshot::build(self.local_records.clone(), self.github_plan.clone(), settings, self.status.clone(), now_ms())
+        let snap = snapshot::build(self.local_records.clone(), self.github_plan.clone(), settings, self.status.clone(), now_ms());
+        Snapshot { system_locale: crate::locale::system_locale(), ..snap }
     }
 }
 
