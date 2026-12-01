@@ -43,6 +43,10 @@ impl Drop for Machine {
     }
 }
 
+/// 2026-11-25T12:00:00Z: inside the Cycle the fixtures are dated in (it resets on 2026-12-01),
+/// so the tests don't depend on today's date.
+const NOW_MS: i64 = 1_795_608_000_000;
+
 fn settings() -> Settings {
     Settings { cli_log_dir: Some(fixtures().join("session-state").to_string_lossy().into()), ..Settings::default() }
 }
@@ -51,7 +55,7 @@ async fn refresh_with(gh: Gh, copilot_config: PathBuf) -> Snapshot {
     let s = settings();
     let mut c = Collector::new(gh, copilot_config);
     c.refresh(&s).await;
-    c.snapshot(&s)
+    c.snapshot_at(&s, NOW_MS)
 }
 
 async fn refresh(m: &Machine) -> Snapshot {
@@ -151,7 +155,7 @@ async fn no_network_says_github_cant_be_reached_and_keeps_earlier_plan_data() {
     c.refresh(&s).await;
     std::fs::write(m.dir.join("bin/scenario"), "offline").unwrap();
     c.refresh(&s).await;
-    let snap = c.snapshot(&s);
+    let snap = c.snapshot_at(&s, NOW_MS);
     assert!(error(&snap).starts_with("Can't reach GitHub"), "{}", error(&snap));
     assert!(offline(&snap));
     assert!(matches!(snap.status.sign_in, SignIn::Error { .. }));
@@ -180,8 +184,8 @@ async fn losing_the_sign_in_drops_plan_data_from_the_earlier_one() {
     let s = settings();
     let mut c = Collector::new(m.gh(), m.copilot_config());
     c.refresh(&s).await;
-    assert!(c.snapshot(&s).github_plan.is_some());
+    assert!(c.snapshot_at(&s, NOW_MS).github_plan.is_some());
     std::fs::write(m.dir.join("bin/scenario"), "signed-out").unwrap();
     c.refresh(&s).await;
-    assert_local_only(&c.snapshot(&s));
+    assert_local_only(&c.snapshot_at(&s, NOW_MS));
 }

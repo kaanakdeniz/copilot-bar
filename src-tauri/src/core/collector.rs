@@ -132,7 +132,12 @@ impl Collector {
     }
 
     pub fn snapshot(&self, settings: &Settings) -> Snapshot {
-        let snap = snapshot::build(self.local_records.clone(), self.github_plan.clone(), settings, self.status.clone(), now_ms());
+        self.snapshot_at(settings, now_ms())
+    }
+
+    /// The snapshot as it stands at `now_ms`, which decides the Cycle and today.
+    pub fn snapshot_at(&self, settings: &Settings, now_ms: i64) -> Snapshot {
+        let snap = snapshot::build(self.local_records.clone(), self.github_plan.clone(), settings, self.status.clone(), now_ms);
         Snapshot { system_locale: crate::locale::system_locale(), ..snap }
     }
 }
