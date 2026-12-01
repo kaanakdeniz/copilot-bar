@@ -306,7 +306,7 @@ function PaceSvg({ series, width: W }: { series: PaceSeries; width: number }) {
           tip.show(e, <><b>{f.weekdayDate(days[i])}</b>
             {i <= last && <div className="num">Logged: {f.aic(used[i])}</div>}
             {i === last && gap > UNLOGGED_MIN_AIC && <div className="num">GitHub total: {f.aic(p.used)}</div>}
-            {p.allowance != null && <div className="num muted">Even pace: {f.aic((p.allowance * (i + 1)) / days.length)}</div>}
+            {p.allowance != null && <div className="num muted">Even Pace: {f.aic((p.allowance * (i + 1)) / days.length)}</div>}
             {hasPrev && prev[i] != null && <div className="num muted">Last Cycle: {f.aic(prev[i])}</div>}</>);
         }} onMouseLeave={tip.hide}>
         {Array.from({ length: Math.round(max / scale.step) + 1 }, (_, i) => i * scale.step).map((v, i) => (

@@ -59,11 +59,11 @@ fn pace_alert(p: &Pace, locale: &Locale) -> (String, String) {
     let n = locale.numbers();
     let when = p.run_out_at.and_then(|ms| locale.month_day(ms, TimeZone::system()));
     let per = match p.pace_days {
-        PaceDays::Workdays(_) => "workday",
+        PaceDays::Workdays(_) => "Workday",
         PaceDays::EveryDay => "day",
     };
     let budget = |daily: f64| match p.budget_day.and_then(|ms| locale.weekday(ms, TimeZone::system())) {
-        Some(day) => format!("Next workday ({day}): {} AIC.", fmt_aic(daily, n)),
+        Some(day) => format!("Next Workday ({day}): {} AIC.", fmt_aic(daily, n)),
         None => format!("Today's Daily Budget is {} AIC.", fmt_aic(daily, n)),
     };
     let body = match (when, p.daily_budget) {
@@ -320,10 +320,10 @@ mod tests {
         assert_eq!(every_day, "At 14.0 AIC a day your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
         p.pace_days = PaceDays::Workdays(crate::core::pace::WorkdaySet::MONDAY_TO_FRIDAY);
         let (_, workday) = pace_alert(&p, &en);
-        assert_eq!(workday, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
+        assert_eq!(workday, "At 14.0 AIC a Workday your Allowance runs out on Nov 20. Today's Daily Budget is 9.50 AIC.");
         p.budget_day = Some(ms("2026-11-09T12:00:00Z"));
         let (_, weekend) = pace_alert(&p, &en);
-        assert_eq!(weekend, "At 14.0 AIC a workday your Allowance runs out on Nov 20. Next workday (Mon): 9.50 AIC.");
+        assert_eq!(weekend, "At 14.0 AIC a Workday your Allowance runs out on Nov 20. Next Workday (Mon): 9.50 AIC.");
     }
 
     #[test]

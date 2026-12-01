@@ -210,15 +210,14 @@ export function StatusChip({ snap }: { snap: Snapshot }) {
 }
 
 /** What the Daily Budget is for: today, or the next Workday when today is not a Pace Day. */
-export const budgetLabel = (p: Pace) => (p.budgetDay != null ? `Next workday (${f.weekday(p.budgetDay)})` : "Daily Budget");
+export const budgetLabel = (p: Pace) => (p.budgetDay != null ? `Next Workday (${f.weekday(p.budgetDay)})` : "Daily Budget");
 
-export const perPaceDay = (p: Pace) => (p.paceDays === "workdays" ? "workday" : "day");
+export const perPaceDay = (p: Pace) => (p.paceDays === "workdays" ? "Workday" : "day");
 
 export const avgLabel = (p: Pace) => `avg / ${perPaceDay(p)}`;
 
 function budgetText(p: Pace): ReactNode {
-  const daily = f.short(p.dailyBudget ?? 0);
-  return p.budgetDay != null ? <>{budgetLabel(p)}: <b>{daily} AIC</b>.</> : <>Daily Budget: <b>{daily} AIC</b>.</>;
+  return <>{budgetLabel(p)}: <b>{f.short(p.dailyBudget ?? 0)} AIC</b>.</>;
 }
 
 export function statusMessage(snap: Snapshot): ReactNode {

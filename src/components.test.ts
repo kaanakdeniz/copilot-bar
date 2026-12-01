@@ -38,16 +38,16 @@ describe("Pace by Workdays", () => {
   it("on a day that is not a Workday, gives the Daily Budget for the next Workday", () => {
     for (const status of ["under", "onPace", "ahead"] as const) {
       const msg = text(saturday(status));
-      expect(msg, status).toContain("Next workday (Mon): 9.4 AIC");
+      expect(msg, status).toContain("Next Workday (Mon): 9.4 AIC");
       expect(msg, status).not.toContain("Daily Budget");
     }
-    expect(budgetLabel(saturday("under").pace)).toBe("Next workday (Mon)");
+    expect(budgetLabel(saturday("under").pace)).toBe("Next Workday (Mon)");
   });
 
   it("names Sunday as the next Workday on a Friday when the Workdays run Sunday to Thursday", () => {
     const friday = on({ status: "under", delta: -12, dailyBudget: 12.9, budgetDay: new Date(2026, 10, 8).getTime(), runOutAt: null });
-    expect(budgetLabel(friday.pace)).toBe("Next workday (Sun)");
-    expect(text(friday)).toContain("Next workday (Sun): 13 AIC");
+    expect(budgetLabel(friday.pace)).toBe("Next Workday (Sun)");
+    expect(text(friday)).toContain("Next Workday (Sun): 13 AIC");
   });
 
   it("on a Workday, gives today's Daily Budget", () => {
@@ -57,14 +57,14 @@ describe("Pace by Workdays", () => {
 
   it("speaks of the average per Workday", () => {
     const ahead = on({ status: "ahead", avgDaily: 14, runOutAt: new Date(2026, 10, 20).getTime(), dailyBudget: 5 });
-    expect(text(ahead)).toContain("At 14 AIC a workday, runs out on");
-    expect(avgLabel(ahead.pace)).toBe("avg / workday");
+    expect(text(ahead)).toContain("At 14 AIC a Workday, runs out on");
+    expect(avgLabel(ahead.pace)).toBe("avg / Workday");
     expect(avgLabel({ ...ahead.pace, paceDays: "every-day" })).toBe("avg / day");
   });
 
   it("shows today's spending beside the next Workday's budget at the weekend", () => {
     const html = renderToStaticMarkup(createElement(TodayMeter, { pace: saturday("under").pace, today: 4 })).replace(/<[^>]+>/g, " ");
-    expect(html).toContain("Next workday (Mon): 9.4 AIC");
+    expect(html).toContain("Next Workday (Mon): 9.4 AIC");
     expect(html).not.toContain("left");
   });
 });
