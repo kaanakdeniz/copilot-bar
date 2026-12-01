@@ -39,15 +39,15 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   const days = cycleDays(cycle);
   const today = Math.min(Math.max(startOfDay(Math.min(Math.max(now, cycle.start), cycle.end)), days[0]), days[days.length - 1]);
   const isPaceDay = (d: number) => paceDays === "every-day" || workdays.includes(new Date(d).getDay());
-  const paceList = days.filter(isPaceDay);
-  const totalDays = paceList.length;
-  const elapsed = paceList.filter((d) => d <= today).length;
-  const left = paceList.filter((d) => d >= today).length;
-  const nextPaceDay = paceList.find((d) => d > today);
+  const paceDates = days.filter(isPaceDay);
+  const totalDays = paceDates.length;
+  const elapsed = paceDates.filter((d) => d <= today).length;
+  const left = paceDates.filter((d) => d >= today).length;
+  const nextPaceDay = paceDates.find((d) => d > today);
   const remaining = Math.min((cycle.end - cycle.start) / DAY, Math.max(0, (cycle.end - now) / DAY));
   const avg = used / Math.max(1, elapsed);
   const projected = used + avg * (totalDays - elapsed);
-  const localDaysElapsed = Math.round((startOfDay(Math.min(now, cycle.end - 1)) - startOfDay(cycle.start)) / DAY) + 1;
+  const localDaysElapsed = days.filter((d) => d <= today).length;
   const weeklyAvg = used / Math.max(1, localDaysElapsed / 7);
   const active = new Set(credits.filter((r) => r.ts >= cycle.start && r.ts < now && (r.aic ?? 0) > 0).map((r) => startOfDay(r.ts))).size;
   const todayStart = Math.max(startOfDay(now), cycle.start);
@@ -59,10 +59,12 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
     delta = used - evenPace;
     const leftThisMorning = Math.max(0, allowance - (used - usedToday));
     if (left === 0) dailyBudget = leftThisMorning / Math.max(1, days.filter((d) => d >= today).length);
-    else if (!isPaceDay(today) && nextPaceDay != null) { dailyBudget = Math.max(0, allowance - used) / left; budgetDay = Math.max(nextPaceDay, cycle.start); }
-    else dailyBudget = leftThisMorning / left;
+    else {
+      dailyBudget = leftThisMorning / left;
+      if (!isPaceDay(today) && nextPaceDay != null) budgetDay = Math.max(nextPaceDay, cycle.start);
+    }
     status = used >= allowance ? "exhausted" : Math.abs(delta) <= allowance * tolerance ? "onPace" : delta > 0 ? "ahead" : "under";
-    if (avg > 0 && projected > allowance && used < allowance) runOutAt = Math.max(cycle.start, paceList[Math.ceil(allowance / avg) - 1]);
+    if (avg > 0 && projected > allowance && used < allowance) runOutAt = Math.max(cycle.start, paceDates[Math.ceil(allowance / avg) - 1]);
   }
   return {
     cycle, used, loggedAic, unlogged: Math.max(0, used - loggedAic), allowance: allowance && allowance > 0 ? allowance : null, totalDays, elapsedDays: elapsed, remainingDays: remaining,

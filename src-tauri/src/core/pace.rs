@@ -204,7 +204,7 @@ struct DayCount {
     elapsed: usize,
     left: usize,
     /// The Pace Days of the Cycle, in order.
-    pace_days: Vec<Date>,
+    pace_dates: Vec<Date>,
     today: Date,
     /// Local days of the Cycle from today to the last day, whether Pace Days or not.
     local_days_left: usize,
@@ -212,11 +212,11 @@ struct DayCount {
 
 impl DayCount {
     fn today_is_pace_day(&self) -> bool {
-        self.pace_days.contains(&self.today)
+        self.pace_dates.contains(&self.today)
     }
 
     fn next_pace_day(&self) -> Option<Date> {
-        self.pace_days.iter().find(|d| **d > self.today).copied()
+        self.pace_dates.iter().find(|d| **d > self.today).copied()
     }
 }
 
@@ -227,60 +227,40 @@ fn count_days(now: i64, cycle: Cycle, zone: &TimeZone, pace_days: PaceDays) -> D
         _ => local_date(now, zone),
     };
     let local_days_left = days.iter().filter(|d| **d >= today).count();
-    let pace_days: Vec<Date> = days.into_iter().filter(|d| is_pace_day(*d, pace_days)).collect();
+    let pace_dates: Vec<Date> = days.into_iter().filter(|d| is_pace_day(*d, pace_days)).collect();
     DayCount {
-        total: pace_days.len(),
-        elapsed: pace_days.iter().filter(|d| **d <= today).count(),
-        left: pace_days.iter().filter(|d| **d >= today).count(),
-        pace_days,
+        total: pace_dates.len(),
+        elapsed: pace_dates.iter().filter(|d| **d <= today).count(),
+        left: pace_dates.iter().filter(|d| **d >= today).count(),
+        pace_dates,
         today,
         local_days_left,
     }
-}
-
-#[cfg(test)]
-fn days_left(now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
-    count_days(now, cycle, zone, PaceDays::EveryDay).left.max(1) as f64
 }
 
 fn sum_inclusive(credits: &[&UsageRecord], from: i64, until: i64) -> f64 {
     credits.iter().filter(|r| r.ts >= from && (r.ts < until || r.ts == from)).map(|r| r.aic.unwrap_or(0.0)).sum()
 }
 
-fn first_local_day(cycle: Cycle, zone: &TimeZone) -> Date {
-    let mut day = local_date(cycle.start, zone);
-    while local_midday(day, zone) < cycle.start {
-        day = day.tomorrow().expect("date in range");
-    }
-    day
-}
-
-/// Local days of the Cycle up to and including today.
-fn days_elapsed(now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
-    let first = first_local_day(cycle, zone);
-    let today = local_date(now.min(cycle.end - 1), zone);
-    let days = first.until(today).map(|span| span.get_days()).unwrap_or(0) + 1;
-    days.max(0) as f64
-}
-
 fn weekly_avg(used: f64, now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
-    used / (days_elapsed(now, cycle, zone) / DAYS_PER_WEEK).max(1.0)
+    let days_elapsed = count_days(now, cycle, zone, PaceDays::EveryDay).elapsed as f64;
+    used / (days_elapsed / DAYS_PER_WEEK).max(1.0)
 }
 
-/// What is left spread evenly over today, if a Pace Day, and the remaining Pace Days. On another
-/// day the budget is for the next Pace Day, and counts today's spending too. With no Pace Days
+/// What was left at the start of today, spread evenly over today, if a Pace Day, and the
+/// remaining Pace Days. On another day the budget is for the next Pace Day. With no Pace Days
 /// left, the remaining local days of the Cycle share it instead.
 fn daily_budget(allowance: f64, progress: &Progress, zone: &TimeZone) -> (f64, Option<i64>) {
     let days = &progress.days;
     let left_this_morning = (allowance - (progress.used - progress.used_today)).max(0.0);
-    match days.next_pace_day() {
-        _ if days.left == 0 => (left_this_morning / days.local_days_left.max(1) as f64, None),
-        Some(next) if !days.today_is_pace_day() => {
-            let left_now = (allowance - progress.used).max(0.0);
-            (left_now / days.left as f64, Some(local_day_start(next, zone).max(progress.cycle.start)))
-        }
-        _ => (left_this_morning / days.left as f64, None),
+    if days.left == 0 {
+        return (left_this_morning / days.local_days_left.max(1) as f64, None);
     }
+    let budget_day = (!days.today_is_pace_day())
+        .then(|| days.next_pace_day())
+        .flatten()
+        .map(|next| local_day_start(next, zone).max(progress.cycle.start));
+    (left_this_morning / days.left as f64, budget_day)
 }
 
 fn allowance_pace(allowance: f64, progress: &Progress, zone: &TimeZone, tolerance: f64) -> AllowancePace {
@@ -299,7 +279,7 @@ fn allowance_pace(allowance: f64, progress: &Progress, zone: &TimeZone, toleranc
     // Spending the daily average on each Pace Day, the Allowance runs out during the n-th one.
     let run_out_at = (progress.avg > 0.0 && progress.projected > allowance && used < allowance)
         .then(|| (allowance / progress.avg).ceil() as usize)
-        .and_then(|n| days.pace_days.get(n.saturating_sub(1)))
+        .and_then(|n| days.pace_dates.get(n.saturating_sub(1)))
         .map(|day| local_day_start(*day, zone).max(progress.cycle.start));
     let (daily_budget, budget_day) = daily_budget(allowance, progress, zone);
     AllowancePace {
@@ -377,7 +357,7 @@ fn compute_in(
         elapsed_days: elapsed,
         remaining_days: remaining,
         avg_daily: avg,
-        weekly_avg: weekly_avg(used, now, cycle, zone),
+        weekly_avg: weekly_avg(used, now_c, cycle, zone),
         avg_per_active_day: if active.is_empty() { 0.0 } else { used / active.len() as f64 },
         active_days: active.len() as u32,
         projected,
@@ -530,23 +510,23 @@ mod tests {
     #[test]
     fn days_left_counts_local_days_whose_midday_is_in_the_cycle() {
         let cases = [
-            ("UTC", "2026-11-30T11:00:00", 1.0),
-            ("Europe/Istanbul", "2026-11-30T14:00:00", 1.0),
-            ("Europe/Istanbul", "2026-11-21T15:00:00", 10.0),
-            ("America/Los_Angeles", "2026-11-30T03:00:00", 1.0),
-            ("America/Los_Angeles", "2026-10-31T17:30:00", 30.0),
-            ("Pacific/Auckland", "2026-11-01T13:30:00", 30.0),
-            ("Pacific/Auckland", "2026-11-15T12:00:00", 17.0),
-            ("Pacific/Auckland", "2026-11-30T10:00:00", 2.0),
-            ("Pacific/Auckland", "2026-12-01T10:00:00", 1.0),
-            ("Pacific/Kiritimati", "2026-11-01T14:30:00", 30.0),
-            ("Pacific/Kiritimati", "2026-11-15T12:00:00", 17.0),
-            ("Pacific/Kiritimati", "2026-11-30T10:00:00", 2.0),
-            ("Pacific/Kiritimati", "2026-12-01T10:00:00", 1.0),
+            ("UTC", "2026-11-30T11:00:00", 1),
+            ("Europe/Istanbul", "2026-11-30T14:00:00", 1),
+            ("Europe/Istanbul", "2026-11-21T15:00:00", 10),
+            ("America/Los_Angeles", "2026-11-30T03:00:00", 1),
+            ("America/Los_Angeles", "2026-10-31T17:30:00", 30),
+            ("Pacific/Auckland", "2026-11-01T13:30:00", 30),
+            ("Pacific/Auckland", "2026-11-15T12:00:00", 17),
+            ("Pacific/Auckland", "2026-11-30T10:00:00", 2),
+            ("Pacific/Auckland", "2026-12-01T10:00:00", 1),
+            ("Pacific/Kiritimati", "2026-11-01T14:30:00", 30),
+            ("Pacific/Kiritimati", "2026-11-15T12:00:00", 17),
+            ("Pacific/Kiritimati", "2026-11-30T10:00:00", 2),
+            ("Pacific/Kiritimati", "2026-12-01T10:00:00", 1),
         ];
         for (name, civil, days) in cases {
             let zone = zone_named(name);
-            assert_eq!(days_left(local(civil, &zone), nov(), &zone), days, "{name} {civil}");
+            assert_eq!(count_days(local(civil, &zone), nov(), &zone, EVERY).left, days, "{name} {civil}");
         }
     }
 
@@ -695,8 +675,8 @@ mod tests {
         let r = [rec("fri", "2026-11-06T10:00:00Z", Some(40.0)), rec("sat", "2026-11-07T09:00:00Z", Some(20.0))];
         let p = workday_pace(&zone, &r, nov(), "2026-11-07T12:00:00");
         assert_eq!(p.budget_day, Some(ms("2026-11-09T00:00:00Z")), "Monday");
-        // Spending so far, Saturday's too, spread over the 16 Workdays from Monday.
-        assert_eq!(p.daily_budget, Some(150.0 / 16.0));
+        // What was left at the start of Saturday, spread over the 16 Workdays from Monday.
+        assert_eq!(p.daily_budget, Some(170.0 / 16.0));
         // The Cycle starts on a Sunday: the budget is for Monday 2 November.
         let p = workday_pace(&zone, &[], nov(), "2026-11-01T12:00:00");
         assert_eq!((p.budget_day, p.daily_budget), (Some(ms("2026-11-02T00:00:00Z")), Some(10.0)));

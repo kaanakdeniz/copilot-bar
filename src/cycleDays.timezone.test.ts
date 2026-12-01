@@ -53,6 +53,14 @@ describe.each(Object.keys(EDGES))("Cycle days in %s", (zone) => {
     expect(totals.get(last[0])).toBe(last[1]);
   });
 
+  it("averages a week over the Cycle's local days, starting from its first day by the midday rule", () => {
+    // Midday on the 7th local day of the Cycle: exactly one week has elapsed.
+    const seventh = new Date(`${EDGES[zone].first[0]}T12:00:00`);
+    seventh.setDate(seventh.getDate() + 6);
+    const week = [at("2026-11-05T00:00:00Z", 70)];
+    expect(computePace(week, cycle, 300, null, seventh.getTime(), 0.05).weeklyAvg).toBe(70);
+  });
+
   it("keeps every total on a displayed day", () => {
     const days = new Set(cycleDays(cycle).map(dayKey));
     expect([...cycleDayTotals(records, cycle).keys()].every((k) => days.has(k))).toBe(true);

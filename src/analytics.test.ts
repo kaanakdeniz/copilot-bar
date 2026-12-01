@@ -83,11 +83,13 @@ describe("aggregations", () => {
 });
 
 describe("pace (demo mirror of the Rust logic)", () => {
-  const cycle = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
+  // A Cycle from local midnight to local midnight, so its local days are 1 to 30 November in every
+  // time zone. src/cycleDays.timezone.test.ts covers a UTC Cycle's partial first and last days.
+  const cycle = { start: new Date(2026, 10, 1).getTime(), end: new Date(2026, 11, 1).getTime() };
   it("ahead of pace projects a run-out date", () => {
-    const rs = Array.from({ length: 15 }, (_, i) => rec(String(i), new Date(Date.UTC(2026, 10, i + 1, 10)).toISOString(), "cli", "m", 40));
+    const rs = Array.from({ length: 15 }, (_, i) => rec(String(i), new Date(2026, 10, i + 1, 10).toISOString(), "cli", "m", 40));
     // Midday on 15 November: 15 local days elapsed, including today, and 15 to go.
-    const p = computePace(rs, cycle, 1000, null, Date.UTC(2026, 10, 15, 12), 0.05);
+    const p = computePace(rs, cycle, 1000, null, new Date(2026, 10, 15, 12).getTime(), 0.05);
     expect(p.status).toBe("ahead");
     expect(p.used).toBe(600);
     expect(p.elapsedDays).toBe(15);
@@ -108,6 +110,12 @@ describe("pace (demo mirror of the Rust logic)", () => {
     expect(at(7).budgetDay).toBe(new Date(2026, 10, 9).getTime());
     expect(at(7).dailyBudget).toBe(210 / 16);
     expect(at(9).budgetDay).toBeNull();
+  });
+  it("on a day that is not a Workday, the budget spreads what was left at the start of today over the Workdays left", () => {
+    const rs = [rec("fri", new Date(2026, 10, 6, 10).toISOString(), "cli", "m", 40), rec("sat", new Date(2026, 10, 7, 9).toISOString(), "cli", "m", 20)];
+    const p = computePace(rs, cycle, 210, null, new Date(2026, 10, 7, 12).getTime(), 0.05, "workdays");
+    expect(p.budgetDay).toBe(new Date(2026, 10, 9).getTime());
+    expect(p.dailyBudget).toBe(170 / 16);
   });
   it("by Workdays from Sunday to Thursday, Even Pace is flat on Friday and Saturday and the budget is for Sunday", () => {
     const at = (d: number) => computePace([], cycle, 220, null, new Date(2026, 10, d, 12).getTime(), 0.05, "workdays", [0, 1, 2, 3, 4]);
@@ -161,9 +169,9 @@ describe("stored dashboard range", () => {
 });
 
 describe("cycleDays", () => {
-  it("returns exactly the cycle's days in the local timezone", async () => {
+  it("returns exactly the days of a Cycle that runs from local midnight to local midnight", async () => {
     const { cycleDays } = await import("./analytics");
-    const days = cycleDays({ start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) });
+    const days = cycleDays({ start: new Date(2026, 10, 1).getTime(), end: new Date(2026, 11, 1).getTime() });
     expect(days.length).toBe(30);
     expect(new Date(days[0]).getDate()).toBe(1);
     expect(new Date(days[29]).getDate()).toBe(30);
