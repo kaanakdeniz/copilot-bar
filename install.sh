@@ -144,7 +144,7 @@ main() {
     fail "Download failed."
 
   say "Checking that it was built by this repository's release workflow"
-  "$gh" attestation verify "$work/$ARCHIVE" --repo "$REPO" --hostname github.com >/dev/null ||
+  "$gh" attestation verify "$work/$ARCHIVE" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" --hostname github.com >/dev/null ||
     fail "The download failed its provenance check. Nothing was installed."
 
   tar -xzf "$work/$ARCHIVE" -C "$work" || fail "The archive could not be unpacked."
