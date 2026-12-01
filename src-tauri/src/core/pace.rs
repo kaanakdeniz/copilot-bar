@@ -80,8 +80,7 @@ struct Progress {
     cycle: Cycle,
     used: f64,
     used_today: f64,
-    elapsed: f64,
-    total: f64,
+    days: DayCount,
     avg: f64,
     projected: f64,
 }
@@ -127,21 +126,62 @@ fn local_midday(day: Date, zone: &TimeZone) -> i64 {
     ms(&day.at(NOON, 0, 0, 0).to_zoned_datetime(zone.clone()).expect("midday in range"))
 }
 
+fn local_day_start(day: Date, zone: &TimeZone) -> i64 {
+    ms(&day.to_zoned_datetime(zone.clone()).expect("day in range"))
+}
+
 fn local_date(epoch_ms: i64, zone: &TimeZone) -> Date {
     in_zone(epoch_ms, zone).date()
 }
 
-fn days_left(now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
-    let mut day = local_date(now, zone);
+/// The local days of a Cycle: each local day whose midday falls inside the Cycle (ADR 0004).
+fn cycle_days(cycle: Cycle, zone: &TimeZone) -> Vec<Date> {
+    let mut day = local_date(cycle.start, zone);
     while local_midday(day, zone) < cycle.start {
         day = day.tomorrow().expect("date in range");
     }
-    let mut days = 0;
+    let mut days = Vec::new();
     while local_midday(day, zone) < cycle.end {
-        days += 1;
+        days.push(day);
         day = day.tomorrow().expect("date in range");
     }
-    days.max(1) as f64
+    days
+}
+
+/// Whether a local day shares out the Allowance. Every day counts for now.
+fn is_pace_day(_day: Date) -> bool {
+    true
+}
+
+/// How the Cycle's Pace Days fall around today: `elapsed` counts from the first day up to and
+/// including today, `left` from today to the last day. Today is clamped into the Cycle, so a
+/// partial first or last local day counts as the first or last day.
+struct DayCount {
+    total: usize,
+    elapsed: usize,
+    left: usize,
+    /// The Pace Days of the Cycle, in order.
+    pace_days: Vec<Date>,
+}
+
+fn count_days(now: i64, cycle: Cycle, zone: &TimeZone) -> DayCount {
+    let days = cycle_days(cycle, zone);
+    let today = match (days.first(), days.last()) {
+        (Some(first), Some(last)) => local_date(now, zone).clamp(*first, *last),
+        _ => local_date(now, zone),
+    };
+    let pace_days: Vec<Date> = days.into_iter().filter(|d| is_pace_day(*d)).collect();
+    DayCount {
+        total: pace_days.len(),
+        elapsed: pace_days.iter().filter(|d| **d <= today).count(),
+        left: pace_days.iter().filter(|d| **d >= today).count(),
+        pace_days,
+    }
+}
+
+#[cfg(test)]
+fn days_left(now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
+    count_days(now, cycle, zone).left.max(1) as f64
 }
 
 fn sum_inclusive(credits: &[&UsageRecord], from: i64, until: i64) -> f64 {
@@ -168,9 +208,10 @@ fn weekly_avg(used: f64, now: i64, cycle: Cycle, zone: &TimeZone) -> f64 {
     used / (days_elapsed(now, cycle, zone) / DAYS_PER_WEEK).max(1.0)
 }
 
-fn allowance_pace(allowance: f64, progress: &Progress, days_left: f64, tolerance: f64) -> AllowancePace {
+fn allowance_pace(allowance: f64, progress: &Progress, zone: &TimeZone, tolerance: f64) -> AllowancePace {
     let used = progress.used;
-    let exp = allowance * progress.elapsed / progress.total;
+    let days = &progress.days;
+    let exp = allowance * days.elapsed as f64 / days.total.max(1) as f64;
     let status = if used >= allowance {
         Status::Exhausted
     } else if (used - exp).abs() <= allowance * tolerance {
@@ -180,12 +221,15 @@ fn allowance_pace(allowance: f64, progress: &Progress, days_left: f64, tolerance
     } else {
         Status::Under
     };
+    // Spending the daily average on each Pace Day, the Allowance runs out during the n-th one.
     let run_out_at = (progress.avg > 0.0 && progress.projected > allowance && used < allowance)
-        .then(|| progress.cycle.start + (allowance / progress.avg * DAY_MS) as i64);
+        .then(|| (allowance / progress.avg).ceil() as usize)
+        .and_then(|n| days.pace_days.get(n.saturating_sub(1)))
+        .map(|day| local_day_start(*day, zone).max(progress.cycle.start));
     AllowancePace {
         even_pace: Some(exp),
         delta: Some(used - exp),
-        daily_budget: Some((allowance - (used - progress.used_today)).max(0.0) / days_left),
+        daily_budget: Some((allowance - (used - progress.used_today)).max(0.0) / days.left.max(1) as f64),
         run_out_at,
         status,
     }
@@ -215,11 +259,13 @@ fn compute_in(
     let now_c = now.clamp(cycle.start, cycle.end);
     let logged_aic = sum_inclusive(&credits, cycle.start, now_c);
     let used = logged_aic.max(reported_used.unwrap_or(0.0));
-    let total = (cycle.end - cycle.start) as f64 / DAY_MS;
-    let elapsed = ((now - cycle.start) as f64 / DAY_MS).clamp(0.0, total);
-    let remaining = (total - elapsed).max(0.0);
+    let days = count_days(now_c, cycle, zone);
+    let total = days.total as f64;
+    let elapsed = days.elapsed as f64;
+    // Time until the Cycle resets, for "resets in N days"; pace itself counts whole days.
+    let remaining = ((cycle.end - now) as f64 / DAY_MS).clamp(0.0, (cycle.end - cycle.start) as f64 / DAY_MS);
     let avg = used / elapsed.max(1.0);
-    let projected = used + avg * remaining;
+    let projected = used + avg * (days.total - days.elapsed) as f64;
 
     let active: HashSet<i64> = credits
         .iter()
@@ -236,9 +282,9 @@ fn compute_in(
         .sum();
 
     let allowance = allowance.filter(|a| *a > 0.0);
-    let progress = Progress { cycle, used, used_today, elapsed, total, avg, projected };
+    let progress = Progress { cycle, used, used_today, days, avg, projected };
     let pace = match allowance {
-        Some(a) => allowance_pace(a, &progress, days_left(now, cycle, zone), tolerance),
+        Some(a) => allowance_pace(a, &progress, zone, tolerance),
         None => AllowancePace::without_allowance(),
     };
     Pace {
@@ -336,16 +382,19 @@ mod tests {
     #[test]
     fn ahead_of_pace_projects_run_out() {
         let records: Vec<_> = (0..15).map(|i| rec(&i.to_string(), &format!("2026-11-{:02}T10:00:00Z", i + 1), Some(40.0))).collect();
-        let p = compute(&records, nov(), Some(1000.0), None, ms("2026-11-16T00:00:00Z"), TOLERANCE);
+        // Late on 15 November: 15 days elapsed, including today, and 15 to go.
+        let p = compute_in(&TimeZone::UTC, &records, nov(), Some(1000.0), None, ms("2026-11-15T23:00:00Z"), TOLERANCE);
         assert_eq!(p.status, Status::Ahead);
         assert_eq!(p.used, 600.0);
         assert_eq!(p.elapsed_days, 15.0);
+        assert_eq!(p.total_days, 30.0);
         assert_eq!(p.avg_daily, 40.0);
         assert_eq!(p.projected, 1200.0);
         assert_eq!(p.even_pace, Some(500.0));
         assert_eq!(p.delta, Some(100.0));
         assert_eq!(p.active_days, 15);
-        assert_eq!(p.run_out_at, Some(ms("2026-11-26T00:00:00Z")));
+        // At 40 a day the 25th day, 25 November, spends the last of the 1000.
+        assert_eq!(p.run_out_at, Some(ms("2026-11-25T00:00:00Z")));
     }
 
     #[test]
@@ -449,6 +498,58 @@ mod tests {
         let p = compute_in(&zone, &r, nov(), Some(300.0), None, ms("2026-11-01T00:30:00Z"), TOLERANCE);
         assert_eq!((p.used, p.used_today), (6.0, 6.0));
         assert_eq!(p.daily_budget, Some(10.0));
+    }
+
+    fn even_pace_at(zone: &TimeZone, now: i64) -> Option<f64> {
+        compute_in(zone, &[], nov(), Some(300.0), None, now, TOLERANCE).even_pace
+    }
+
+    #[test]
+    fn even_pace_grows_by_a_days_share_at_local_midnight_in_utc() {
+        let zone = TimeZone::UTC;
+        // 16 November is the 16th of 30 days: 300 × 16 ÷ 30.
+        assert_eq!(even_pace_at(&zone, local("2026-11-16T00:05:00", &zone)), Some(160.0));
+        assert_eq!(even_pace_at(&zone, local("2026-11-16T23:55:00", &zone)), Some(160.0));
+        assert_eq!(even_pace_at(&zone, local("2026-11-17T00:00:00", &zone)), Some(170.0));
+        assert_eq!(even_pace_at(&zone, local("2026-11-01T00:00:00", &zone)), Some(10.0));
+        assert_eq!(even_pace_at(&zone, local("2026-11-30T23:59:00", &zone)), Some(300.0));
+    }
+
+    #[test]
+    fn even_pace_steps_at_local_midnight_where_the_first_and_last_local_days_are_partial() {
+        // UTC+14: the Cycle starts at 14:00 on 1 November and ends at 14:00 on 1 December, local time.
+        // By the local-midday rule its days are 2 November to 1 December.
+        let zone = zone_named("Pacific/Kiritimati");
+        let at = |civil: &str| even_pace_at(&zone, local(civil, &zone));
+        assert_eq!(at("2026-11-01T14:30:00"), Some(10.0), "the partial first day counts as the first day");
+        assert_eq!(at("2026-11-02T00:05:00"), Some(10.0));
+        assert_eq!(at("2026-11-02T23:55:00"), Some(10.0));
+        assert_eq!(at("2026-11-03T00:00:00"), Some(20.0));
+        assert_eq!(at("2026-11-30T23:55:00"), Some(290.0));
+        assert_eq!(at("2026-12-01T00:00:00"), Some(300.0));
+
+        // UTC−8: the Cycle runs from 17:00 on 31 October to 16:00 on 30 November; its days are 1 to 30 November.
+        let zone = zone_named("America/Los_Angeles");
+        let at = |civil: &str| even_pace_at(&zone, local(civil, &zone));
+        assert_eq!(at("2026-10-31T18:00:00"), Some(10.0), "the partial first day counts as the first day");
+        assert_eq!(at("2026-11-16T00:05:00"), Some(160.0));
+        assert_eq!(at("2026-11-16T23:55:00"), Some(160.0));
+        assert_eq!(at("2026-11-17T00:00:00"), Some(170.0));
+        assert_eq!(at("2026-11-30T15:00:00"), Some(300.0));
+    }
+
+    #[test]
+    fn pace_status_compares_against_the_days_even_pace_all_day() {
+        let zone = TimeZone::UTC;
+        let status = |used: f64, civil: &str| {
+            compute_in(&zone, &[rec("a", "2026-11-02T00:00:00Z", Some(used))], nov(), Some(300.0), None, local(civil, &zone), TOLERANCE).status
+        };
+        // Even Pace is 160 all of 16 November; the tolerance is 15.
+        assert_eq!(status(175.0, "2026-11-16T00:05:00"), Status::OnPace);
+        assert_eq!(status(175.0, "2026-11-16T23:55:00"), Status::OnPace);
+        assert_eq!(status(176.0, "2026-11-16T12:00:00"), Status::Ahead);
+        assert_eq!(status(144.0, "2026-11-16T12:00:00"), Status::Under);
+        assert_eq!(status(175.0, "2026-11-15T23:55:00"), Status::Ahead, "Even Pace was 150 the day before");
     }
 
     #[test]
