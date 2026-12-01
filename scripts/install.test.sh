@@ -15,7 +15,12 @@ echo "$*" >> "$GH_CALLS"
 case "$1 $2" in
   "auth status")
     case "$*" in
-      *--json*) [ -n "$GH_ACCOUNTS" ] && printf '%s\n' "$GH_ACCOUNTS"; exit 0 ;;
+      # GH_OLD: a gh from before `auth status --json`, which rejects the flag.
+      *--json*)
+        [ -n "${GH_OLD:-}" ] && { echo "unknown flag: --json" >&2; exit 1; }
+        [ -n "$GH_ACCOUNTS" ] && printf '%s\n' "$GH_ACCOUNTS"; exit 0 ;;
+      # Checks only the active account; GH_ACTIVE_STATUS=1 also stands for a gh without --active.
+      *--active*) exit "${GH_ACTIVE_STATUS:-0}" ;;
     esac
     exit "${GH_AUTH_STATUS:-0}" ;;
   "auth switch") exit "${GH_SWITCH_STATUS:-0}" ;;
@@ -221,6 +226,36 @@ test_no_working_account_says_to_sign_in() {
   fi
 }
 
+test_old_gh_with_another_broken_account_installs() {
+  local name="on a gh without --json, a broken account that isn't active doesn't stop the install"
+  setup; run GH_OLD=1 GH_ACTIVE_STATUS=0 GH_AUTH_STATUS=1
+  if [[ $STATUS -eq 0 && "$(installed)" == new ]] && grep -qx "auth status --hostname github.com --active" "$GH_CALLS"; then
+    pass "$name"
+  else
+    fail "$name" "status=$STATUS installed=$(installed)" "$OUT" "$(cat "$GH_CALLS")"
+  fi
+}
+
+test_old_gh_without_active_falls_back_to_the_plain_check() {
+  local name="on a gh without --active, a working sign-in installs"
+  setup; run GH_OLD=1 GH_ACTIVE_STATUS=1 GH_AUTH_STATUS=0
+  if [[ $STATUS -eq 0 && "$(installed)" == new ]] && grep -qx "auth status --hostname github.com" "$GH_CALLS"; then
+    pass "$name"
+  else
+    fail "$name" "status=$STATUS installed=$(installed)" "$OUT" "$(cat "$GH_CALLS")"
+  fi
+}
+
+test_old_gh_signed_out_says_to_sign_in() {
+  local name="on an old gh with no working sign-in, it says to run gh auth login"
+  setup; run GH_OLD=1 GH_ACTIVE_STATUS=1 GH_AUTH_STATUS=1
+  if [[ $STATUS -ne 0 && "$(installed)" == old && "$OUT" == *"gh auth login"* ]] && ! grep -q "release download" "$GH_CALLS"; then
+    pass "$name"
+  else
+    fail "$name" "status=$STATUS installed=$(installed)" "$OUT" "$(cat "$GH_CALLS")"
+  fi
+}
+
 test_never_reads_a_token() {
   local name="no case reads a token"
   local calls="$WORK/all-calls"
@@ -244,6 +279,9 @@ test_copilot_cli_account_is_the_default
 test_declining_keeps_the_current_account
 test_no_terminal_prints_the_switch_command
 test_no_working_account_says_to_sign_in
+test_old_gh_with_another_broken_account_installs
+test_old_gh_without_active_falls_back_to_the_plain_check
+test_old_gh_signed_out_says_to_sign_in
 test_never_reads_a_token
 
 echo

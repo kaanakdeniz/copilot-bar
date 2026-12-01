@@ -54,8 +54,11 @@ switch_command() { echo "gh auth switch --hostname github.com --user $1"; }
 # Copilot CLI's account when it is a different one.
 choose_account() {
   if ! accounts=$(gh_accounts); then
-    # A gh too old for --json: check the active account the old way.
-    "$gh" auth status --hostname github.com >/dev/null 2>&1 ||
+    # A gh too old for --json: check only the active account, so another account's
+    # broken sign-in doesn't stop the install. A gh too old for --active too can only
+    # check every account.
+    "$gh" auth status --hostname github.com --active >/dev/null 2>&1 ||
+      "$gh" auth status --hostname github.com >/dev/null 2>&1 ||
       fail "Sign in to the GitHub CLI first: gh auth login"
     return 0
   fi
