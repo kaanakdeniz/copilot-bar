@@ -278,7 +278,7 @@ function Overview({ snap }: { snap: Snapshot }) {
           ) : (
             <>
               <Stat v={f.aic(p.avgDaily)} l="daily avg" />
-              <Stat v={f.aic(p.avgRecent)} l="weekly avg" />
+              <Stat v={f.aic(p.weeklyAvg)} l="weekly avg" />
               <Stat v={dailyTokens} l="daily tokens" />
             </>
           )}

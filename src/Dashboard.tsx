@@ -158,7 +158,7 @@ function Overview({ snap, iv, clients, rangeTitle }: P & { rangeTitle: string })
         <PaceChart snap={snap} />
         <div className="tiles" style={{ marginTop: 12, gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
           <Mini l="Avg / day" v={f.aic(p.avgDaily)} />
-          <Mini l="Last 7 days / day" v={f.aic(p.avgRecent)} />
+          <Mini l="Weekly avg" v={f.aic(p.weeklyAvg)} />
           <Mini l="Projected" v={f.aic(p.projected)} c={over ? "var(--orange-text)" : undefined} />
           <Mini l="Daily Budget" v={p.dailyBudget != null && p.status !== "exhausted" ? f.aic(p.dailyBudget) : "–"} />
         </div>

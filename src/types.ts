@@ -53,7 +53,7 @@ export interface Pace {
   elapsedDays: number;
   remainingDays: number;
   avgDaily: number;
-  avgRecent: number;
+  weeklyAvg: number;
   avgPerActiveDay: number;
   activeDays: number;
   projected: number;
