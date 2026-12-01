@@ -70,6 +70,11 @@ impl WorkdaySet {
         if bits == 0 { WorkdaySet::MONDAY_TO_FRIDAY } else { WorkdaySet(bits) }
     }
 
+    /// The days of the week in the set, counted from Sunday (0), in order.
+    pub fn days(self) -> Vec<u8> {
+        (0..7).filter(|d| self.0 & 1 << d != 0).collect()
+    }
+
     pub fn contains(self, day: Weekday) -> bool {
         self.0 & 1 << day.to_sunday_zero_offset() != 0
     }
@@ -719,6 +724,8 @@ mod tests {
         assert_eq!(WorkdaySet::from_days(&[1, 2, 3, 4, 5]), WorkdaySet::MONDAY_TO_FRIDAY);
         assert_eq!(WorkdaySet::from_days(&[]), WorkdaySet::MONDAY_TO_FRIDAY, "no days falls back to Monday to Friday");
         assert_eq!(WorkdaySet::from_days(&[7, 9]), WorkdaySet::MONDAY_TO_FRIDAY);
+        assert_eq!(WorkdaySet::MONDAY_TO_FRIDAY.days(), vec![1, 2, 3, 4, 5]);
+        assert_eq!(sun_to_thu.days(), vec![0, 1, 2, 3, 4], "days of the week from Sunday (0)");
     }
 
     #[test]

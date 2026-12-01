@@ -29,8 +29,6 @@ const MENU_BAR_NUMBERS: [&str; 4] = ["pct", "used", "left", "used-total"];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 const PALETTES: [&str; 2] = ["default", "colorblind"];
 const PACE_DAYS: [&str; 2] = [WORKDAYS, EVERY_DAY];
-/// Monday to Friday, as days of the week counted from Sunday (0).
-const DEFAULT_WORKDAYS: [u8; 5] = [1, 2, 3, 4, 5];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -91,7 +89,7 @@ impl Default for Settings {
             allowance_override: 0.0,
             pace_tolerance_pct: 5.0,
             pace_days: WORKDAYS.into(),
-            workdays: DEFAULT_WORKDAYS.into(),
+            workdays: WorkdaySet::MONDAY_TO_FRIDAY.days(),
             week_starts_monday: true,
             refresh_minutes: 5,
             sources: Sources::default(),
@@ -158,12 +156,7 @@ impl Settings {
             self.locale = SYSTEM_LOCALE.into();
         }
         keep_or_default(&mut self.pace_days, &PACE_DAYS, WORKDAYS);
-        self.workdays.retain(|d| *d < 7);
-        self.workdays.sort();
-        self.workdays.dedup();
-        if self.workdays.is_empty() {
-            self.workdays = DEFAULT_WORKDAYS.into();
-        }
+        self.workdays = WorkdaySet::from_days(&self.workdays).days();
         self.allowance_override = self.allowance_override.max(0.0);
         self.text_scale = self.text_scale.clamp(0.9, 1.5);
         self.notifications.burst_aic = self.notifications.burst_aic.clamp(0.0, 10_000.0);
