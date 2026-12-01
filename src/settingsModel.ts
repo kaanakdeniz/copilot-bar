@@ -61,3 +61,18 @@ export function chooseLocale(choice: string, customCode: string): LocaleChoice {
 export function pickedLocale(locale: string): string {
   return (LOCALE_CHOICES as readonly string[]).includes(locale) ? locale : CUSTOM_LOCALE;
 }
+
+export interface WorkdayToggle { day: number; on: boolean; locked: boolean }
+
+/** The seven day toggles in the week-start order; days count from Sunday (0), like `Date.getDay()`. The last toggle that is on is locked. */
+export function workdayToggles(workdays: number[], weekStartsMonday: boolean): WorkdayToggle[] {
+  const order = weekStartsMonday ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
+  const only = workdays.length === 1;
+  return order.map((day) => { const on = workdays.includes(day); return { day, on, locked: on && only }; });
+}
+
+/** Turns `day` on or off, keeping the days in order; the last Workday stays on. */
+export function toggleWorkday(workdays: number[], day: number): number[] {
+  if (!workdays.includes(day)) return [...workdays, day].sort((a, b) => a - b);
+  return workdays.length > 1 ? workdays.filter((d) => d !== day) : workdays;
+}

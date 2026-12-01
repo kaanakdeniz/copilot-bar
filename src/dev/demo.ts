@@ -30,7 +30,7 @@ function rng(seed: number) {
   };
 }
 
-export function computePace(records: UsageRecord[], cycle: { start: number; end: number }, allowance: number | null, reported: number | null, now: number, tolerance: number, paceDays: PaceDays = "every-day"): Pace {
+export function computePace(records: UsageRecord[], cycle: { start: number; end: number }, allowance: number | null, reported: number | null, now: number, tolerance: number, paceDays: PaceDays = "every-day", workdays: number[] = [1, 2, 3, 4, 5]): Pace {
   const credits = recordsFor(records, "aic");
   const sum = (a: number, b: number) => credits.filter((r) => r.ts >= a && r.ts < b).reduce((s, r) => s + (r.aic ?? 0), 0);
   const loggedAic = sum(cycle.start, Math.min(now, cycle.end));
@@ -38,7 +38,7 @@ export function computePace(records: UsageRecord[], cycle: { start: number; end:
   // Whole local days of the Cycle, by the local-midday rule; today counts from its start.
   const days = cycleDays(cycle);
   const today = Math.min(Math.max(startOfDay(Math.min(Math.max(now, cycle.start), cycle.end)), days[0]), days[days.length - 1]);
-  const isPaceDay = (d: number) => paceDays === "every-day" || ![0, 6].includes(new Date(d).getDay());
+  const isPaceDay = (d: number) => paceDays === "every-day" || workdays.includes(new Date(d).getDay());
   const paceList = days.filter(isPaceDay);
   const totalDays = paceList.length;
   const elapsed = paceList.filter((d) => d <= today).length;
@@ -76,7 +76,7 @@ const DEMO_SYSTEM_LOCALE = "en-US";
 
 export const DEFAULT_SETTINGS: Settings = {
   openExpanded: null, cycleSummary: "gauge", cycleHeadline: "used", menuBarDisplay: "icon-number", menuBarIcon: "disc", menuBarNumber: "pct", alertColors: true, theme: "system", allowanceOverride: 0,
-  paceTolerancePct: 5, paceDays: "workdays", weekStartsMonday: true, refreshMinutes: 5, sources: { cli: true },
+  paceTolerancePct: 5, paceDays: "workdays", workdays: [1, 2, 3, 4, 5], weekStartsMonday: true, refreshMinutes: 5, sources: { cli: true },
   cliLogDir: null,
   notifications: { enabled: true, thresholds: [75, 90, 100], aheadOfPace: true, burstAic: 10 }, onboarded: true,
   textScale: 1, palette: "default", hotkey: "Alt+Cmd+C", autoUpdateCheck: true, locale: "system",
@@ -134,7 +134,7 @@ export function demoSnapshot(scenario: Scenario, settings: Settings = DEFAULT_SE
   const used = SCENARIOS[scenario];
   const githubPlan: GitHubPlan = { login: "octocat", plan: "individual", sku: "copilot_pro", creditsUsed: used, entitlement: 200, overagePermitted: true, unlimited: false, resetAt: cycle.end, fetchedAt: now };
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
-  const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100, settings.paceDays);
+  const pace = computePace(records, cycle, allowance, used, now, settings.paceTolerancePct / 100, settings.paceDays, settings.workdays);
   return {
     records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
     status: { lastRefresh: now - 40_000, planError: null, signIn: { state: "signedIn", login: "octocat" }, cliFiles: 64, connectingSince: null },
@@ -196,7 +196,7 @@ export function buildDemo(o: DemoOpts, settings: Settings): Snapshot {
   const reported = connected ? o.used : null;
   const githubPlan: GitHubPlan | null = connected ? { login: "octocat", plan: "individual", sku: "copilot_pro", creditsUsed: o.used, entitlement: entitlement, overagePermitted: o.overagePermitted, unlimited: false, resetAt: cycle.end, fetchedAt: now } : null;
   const { allowance, ...source } = allowanceOf(settings.allowanceOverride, githubPlan);
-  const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100, settings.paceDays);
+  const pace = computePace(records, cycle, allowance, reported, now, settings.paceTolerancePct / 100, settings.paceDays, settings.workdays);
   return {
     records, now, pace, settings, ...source, githubPlan, ...overageOf(githubPlan, pace.used), systemLocale: DEMO_SYSTEM_LOCALE,
     status: {

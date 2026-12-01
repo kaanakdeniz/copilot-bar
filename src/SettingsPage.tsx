@@ -4,7 +4,7 @@ import { api, inTauri } from "./backend";
 import { CopilotIcon, CycleSummaryView, MenuBarPreview, menuBarOf, Seg, SignInStatus, StatusChip, Toggle, UpdatesSection } from "./components";
 import MenuBarSettings from "./MenuBarSettings";
 import * as f from "./format";
-import { chooseLocale, CUSTOM_LOCALE, isLocaleCode, LOCALE_CHOICES, localeInUse, messageOf, nearestTextScale, parseDecimal, pickedLocale, storedAllowance, SYSTEM_LOCALE, TEXT_SCALES } from "./settingsModel";
+import { chooseLocale, CUSTOM_LOCALE, isLocaleCode, LOCALE_CHOICES, localeInUse, messageOf, nearestTextScale, parseDecimal, pickedLocale, storedAllowance, SYSTEM_LOCALE, TEXT_SCALES, toggleWorkday, workdayToggles } from "./settingsModel";
 import type { Settings, Snapshot, UpdateState } from "./types";
 
 type Props = {
@@ -33,6 +33,9 @@ function Setting({ title, help, children }: { title: string; help?: ReactNode; c
     </div>
   );
 }
+
+/** The short name of a day of the week counted from Sunday (0), in the locale in use. 1 November 2026 is a Sunday. */
+const dayName = (day: number) => f.weekday(new Date(2026, 10, 1 + day).getTime());
 
 function Problem({ children }: { children: ReactNode }) {
   return <p className="help" role="alert" style={{ userSelect: "text" }}>{children}</p>;
@@ -220,9 +223,19 @@ export default function SettingsPage({ snap, update, refresh, busy, refreshFaile
               aria-invalid={allowanceValue === null} onChange={(e) => setAllowance(e.target.value.replace(/[^0-9.]/g, ""))}
               onBlur={commitAllowance} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Allowance in AIC" />
           </Setting>
-          <Setting title="Pace by" help={s.paceDays === "workdays" ? "The Allowance is spread over Workdays, Monday to Friday. AIC spent on other days still counts." : "The Allowance is spread over every day of the Cycle."}>
+          <Setting title="Pace by" help={s.paceDays === "workdays" ? "The Allowance is spread over your Workdays. AIC spent on other days still counts." : "The Allowance is spread over every day of the Cycle."}>
             <Seg label="Pace by" radio value={s.paceDays} options={[["workdays", "Workdays"], ["every-day", "Every day"]]} onChange={(paceDays) => update({ paceDays })} />
           </Setting>
+          {s.paceDays === "workdays" && (
+            <Setting title="Workdays" help="The days of the week you work on. At least one stays on.">
+              <span className="seg" role="group" aria-label="Workdays">
+                {workdayToggles(s.workdays, s.weekStartsMonday).map(({ day, on, locked }) => (
+                  <button key={day} className={on ? "on" : ""} aria-pressed={on} disabled={locked} title={locked ? "At least one Workday stays on" : undefined}
+                    onClick={() => update({ workdays: toggleWorkday(s.workdays, day) })}>{dayName(day)}</button>
+                ))}
+              </span>
+            </Setting>
+          )}
         </div>
 
         <div className="section-title">Notifications</div>

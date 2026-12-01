@@ -91,6 +91,8 @@ export interface Settings {
   allowanceOverride: number;
   paceTolerancePct: number;
   paceDays: PaceDays;
+  /** The Workdays, as days of the week from Sunday (0) to Saturday (6). */
+  workdays: number[];
   weekStartsMonday: boolean;
   refreshMinutes: number;
   sources: { cli: boolean };

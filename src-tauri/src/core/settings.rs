@@ -1,4 +1,4 @@
-use super::pace::PaceDays;
+use super::pace::{PaceDays, WorkdaySet};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Write};
@@ -29,6 +29,8 @@ const MENU_BAR_NUMBERS: [&str; 4] = ["pct", "used", "left", "used-total"];
 const THEMES: [&str; 3] = ["system", "light", "dark"];
 const PALETTES: [&str; 2] = ["default", "colorblind"];
 const PACE_DAYS: [&str; 2] = [WORKDAYS, EVERY_DAY];
+/// Monday to Friday, as days of the week counted from Sunday (0).
+const DEFAULT_WORKDAYS: [u8; 5] = [1, 2, 3, 4, 5];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -44,6 +46,9 @@ pub struct Settings {
     pub allowance_override: f64,
     pub pace_tolerance_pct: f64,
     pub pace_days: String,
+    /// The Workdays, as days of the week from Sunday (0) to Saturday (6).
+    #[serde(deserialize_with = "lenient_days")]
+    pub workdays: Vec<u8>,
     pub week_starts_monday: bool,
     pub refresh_minutes: u32,
     pub sources: Sources,
@@ -86,6 +91,7 @@ impl Default for Settings {
             allowance_override: 0.0,
             pace_tolerance_pct: 5.0,
             pace_days: WORKDAYS.into(),
+            workdays: DEFAULT_WORKDAYS.into(),
             week_starts_monday: true,
             refresh_minutes: 5,
             sources: Sources::default(),
@@ -111,6 +117,14 @@ impl Default for Notifications {
     fn default() -> Self {
         Notifications { enabled: true, thresholds: vec![75, 90, 100], ahead_of_pace: true, burst_aic: 10.0 }
     }
+}
+
+/// Reads the Workdays from any JSON value, keeping only the whole numbers from 0 to 6, so a
+/// damaged list never loses the rest of the settings.
+fn lenient_days<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let days = value.as_array().map(Vec::as_slice).unwrap_or_default();
+    Ok(days.iter().filter_map(serde_json::Value::as_u64).filter(|d| *d < 7).map(|d| d as u8).collect())
 }
 
 fn keep_or_default(value: &mut String, allowed: &[&str], default: &str) {
@@ -144,6 +158,12 @@ impl Settings {
             self.locale = SYSTEM_LOCALE.into();
         }
         keep_or_default(&mut self.pace_days, &PACE_DAYS, WORKDAYS);
+        self.workdays.retain(|d| *d < 7);
+        self.workdays.sort();
+        self.workdays.dedup();
+        if self.workdays.is_empty() {
+            self.workdays = DEFAULT_WORKDAYS.into();
+        }
         self.allowance_override = self.allowance_override.max(0.0);
         self.text_scale = self.text_scale.clamp(0.9, 1.5);
         self.notifications.burst_aic = self.notifications.burst_aic.clamp(0.0, 10_000.0);
@@ -155,12 +175,12 @@ impl Settings {
         self
     }
 
-    /// The Pace Days setting; anything but "every-day" means Workdays.
+    /// The Pace Days setting; anything but "every-day" means the chosen Workdays.
     pub fn pace_days(&self) -> PaceDays {
         if self.pace_days == EVERY_DAY {
             PaceDays::EveryDay
         } else {
-            PaceDays::Workdays
+            PaceDays::Workdays(WorkdaySet::from_days(&self.workdays))
         }
     }
 }
@@ -369,15 +389,50 @@ mod tests {
 
     #[test]
     fn pace_days_default_to_workdays_and_older_files_load_as_workdays() {
-        assert_eq!(Settings::default().pace_days(), PaceDays::Workdays);
+        assert!(matches!(Settings::default().pace_days(), PaceDays::Workdays(_)));
         let old: Settings = serde_json::from_str(r#"{"refreshMinutes":7}"#).unwrap();
-        assert_eq!(old.sanitized().pace_days(), PaceDays::Workdays);
+        assert!(matches!(old.sanitized().pace_days(), PaceDays::Workdays(_)));
         let every: Settings = serde_json::from_str(r#"{"paceDays":"every-day"}"#).unwrap();
         assert_eq!(every.sanitized().pace_days(), PaceDays::EveryDay);
         let unknown: Settings = serde_json::from_str(r#"{"paceDays":"fortnightly"}"#).unwrap();
         let unknown = unknown.sanitized();
-        assert_eq!((unknown.pace_days.as_str(), unknown.pace_days()), ("workdays", PaceDays::Workdays));
+        assert_eq!((unknown.pace_days.as_str(), unknown.pace_days()), ("workdays", PaceDays::Workdays(WorkdaySet::MONDAY_TO_FRIDAY)));
         assert!(serde_json::to_string(&Settings::default()).unwrap().contains(r#""paceDays":"workdays""#));
+    }
+
+    #[test]
+    fn workdays_default_to_monday_to_friday() {
+        let s = Settings::default();
+        assert_eq!(s.workdays, vec![1, 2, 3, 4, 5]);
+        assert_eq!(s.pace_days(), PaceDays::Workdays(WorkdaySet::MONDAY_TO_FRIDAY));
+        assert!(serde_json::to_string(&s).unwrap().contains(r#""workdays":[1,2,3,4,5]"#));
+        let old: Settings = serde_json::from_str(r#"{"refreshMinutes":7}"#).unwrap();
+        assert_eq!(old.sanitized().workdays, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn workdays_are_saved_as_days_of_the_week_from_sunday() {
+        let s: Settings = serde_json::from_str(r#"{"workdays":[4,0,1,2,3,0]}"#).unwrap();
+        let s = s.sanitized();
+        assert_eq!(s.workdays, vec![0, 1, 2, 3, 4], "sorted, without repeats");
+        assert_eq!(s.pace_days(), PaceDays::Workdays(WorkdaySet::from_days(&[0, 1, 2, 3, 4])));
+    }
+
+    #[test]
+    fn empty_or_invalid_workdays_fall_back_to_monday_to_friday() {
+        for json in [r#"{"workdays":[]}"#, r#"{"workdays":[7,9]}"#, r#"{"workdays":"weekends"}"#, r#"{"workdays":null}"#, r#"{"workdays":[-1,"mon",2.5]}"#] {
+            let s: Settings = serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+            assert_eq!(s.sanitized().workdays, vec![1, 2, 3, 4, 5], "{json}");
+        }
+        // Days out of range are dropped; the valid ones are kept.
+        let s: Settings = serde_json::from_str(r#"{"workdays":[6,8,"x"]}"#).unwrap();
+        assert_eq!(s.sanitized().workdays, vec![6]);
+    }
+
+    #[test]
+    fn every_day_ignores_the_workdays() {
+        let s = Settings { pace_days: "every-day".into(), workdays: vec![0], ..Settings::default() };
+        assert_eq!(s.pace_days(), PaceDays::EveryDay);
     }
 
     #[test]

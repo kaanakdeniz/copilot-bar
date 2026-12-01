@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseLocale, isLocaleCode, LOCALE_CHOICES, localeInUse, nearestTextScale, pickedLocale, parseDecimal, storedAllowance } from "./settingsModel";
+import { chooseLocale, isLocaleCode, LOCALE_CHOICES, localeInUse, nearestTextScale, pickedLocale, parseDecimal, storedAllowance, toggleWorkday, workdayToggles } from "./settingsModel";
 
 describe("parseDecimal", () => {
   it("accepts whole numbers and up to two decimals", () => {
@@ -81,5 +81,23 @@ describe("Locale picker", () => {
     expect(pickedLocale("system")).toBe("system");
     expect(pickedLocale("ja-JP")).toBe("ja-JP");
     expect(pickedLocale("pt-BR")).toBe("custom");
+  });
+});
+
+describe("Workday toggles", () => {
+  it("follow the week-start order and show which days are Workdays", () => {
+    expect(workdayToggles([1, 2, 3, 4, 5], true).map((t) => [t.day, t.on])).toEqual([[1, true], [2, true], [3, true], [4, true], [5, true], [6, false], [0, false]]);
+    expect(workdayToggles([0, 1, 2, 3, 4], false).map((t) => [t.day, t.on])).toEqual([[0, true], [1, true], [2, true], [3, true], [4, true], [5, false], [6, false]]);
+  });
+  it("lock the last toggle that is on", () => {
+    expect(workdayToggles([3], true).filter((t) => t.locked).map((t) => t.day)).toEqual([3]);
+    expect(workdayToggles([3, 4], true).some((t) => t.locked)).toBe(false);
+  });
+  it("turn a day on or off and keep the days in order", () => {
+    expect(toggleWorkday([1, 2, 3, 4, 5], 0)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(toggleWorkday([0, 1, 2, 3, 4, 5], 5)).toEqual([0, 1, 2, 3, 4]);
+  });
+  it("never turn off the last Workday", () => {
+    expect(toggleWorkday([2], 2)).toEqual([2]);
   });
 });

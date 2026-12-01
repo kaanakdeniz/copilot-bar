@@ -44,6 +44,12 @@ describe("Pace by Workdays", () => {
     expect(budgetLabel(saturday("under").pace)).toBe("Next workday (Mon)");
   });
 
+  it("names Sunday as the next Workday on a Friday when the Workdays run Sunday to Thursday", () => {
+    const friday = on({ status: "under", delta: -12, dailyBudget: 12.9, budgetDay: new Date(2026, 10, 8).getTime(), runOutAt: null });
+    expect(budgetLabel(friday.pace)).toBe("Next workday (Sun)");
+    expect(text(friday)).toContain("Next workday (Sun): 13 AIC");
+  });
+
   it("on a Workday, gives today's Daily Budget", () => {
     expect(text(on({ status: "onPace", dailyBudget: 9.375 }))).toBe("Daily Budget: 9.4 AIC.");
     expect(budgetLabel(on({}).pace)).toBe("Daily Budget");

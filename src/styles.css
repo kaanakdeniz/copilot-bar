@@ -203,6 +203,7 @@ body { font-variant-numeric: tabular-nums; }
 .gauge-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .chart-tip { position: fixed; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 8px; padding: 7px 9px; font-size: 11.5px; z-index: 50; min-width: 140px; }
 .seg button.off { text-decoration: line-through; opacity: 0.7; }
+.seg button:disabled { cursor: default; }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 0.92em; background: var(--card-strong); padding: 0 4px; border-radius: 4px; }
 .cal-day:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .cal-day:disabled { cursor: default; }

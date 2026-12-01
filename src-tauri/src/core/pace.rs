@@ -39,13 +39,40 @@ impl Cycle {
     }
 }
 
-/// Which local days of the Cycle share out the Allowance.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
+/// Which local days of the Cycle share out the Allowance. It is sent to the frontend as
+/// "workdays" or "every-day"; the chosen Workdays stay in the settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaceDays {
-    /// Monday to Friday.
-    Workdays,
+    Workdays(WorkdaySet),
     EveryDay,
+}
+
+impl Serialize for PaceDays {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            PaceDays::Workdays(_) => "workdays",
+            PaceDays::EveryDay => "every-day",
+        })
+    }
+}
+
+/// The days of the week the user works on, never empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkdaySet(u8);
+
+impl WorkdaySet {
+    pub const MONDAY_TO_FRIDAY: WorkdaySet = WorkdaySet(0b0011_1110);
+
+    /// From days of the week counted from Sunday (0) to Saturday (6). Other numbers are left out;
+    /// with no day left, Monday to Friday.
+    pub fn from_days(days: &[u8]) -> WorkdaySet {
+        let bits = days.iter().filter(|d| **d < 7).fold(0u8, |bits, d| bits | 1 << d);
+        if bits == 0 { WorkdaySet::MONDAY_TO_FRIDAY } else { WorkdaySet(bits) }
+    }
+
+    pub fn contains(self, day: Weekday) -> bool {
+        self.0 & 1 << day.to_sunday_zero_offset() != 0
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -165,7 +192,7 @@ fn cycle_days(cycle: Cycle, zone: &TimeZone) -> Vec<Date> {
 fn is_pace_day(day: Date, pace_days: PaceDays) -> bool {
     match pace_days {
         PaceDays::EveryDay => true,
-        PaceDays::Workdays => !matches!(day.weekday(), Weekday::Saturday | Weekday::Sunday),
+        PaceDays::Workdays(workdays) => workdays.contains(day.weekday()),
     }
 }
 
@@ -386,7 +413,7 @@ mod tests {
     }
     const TOLERANCE: f64 = 0.05;
     const EVERY: PaceDays = PaceDays::EveryDay;
-    const WORKDAYS: PaceDays = PaceDays::Workdays;
+    const WORKDAYS: PaceDays = PaceDays::Workdays(WorkdaySet::MONDAY_TO_FRIDAY);
     fn zone_named(name: &str) -> TimeZone {
         TimeZone::get(name).unwrap()
     }
@@ -700,6 +727,47 @@ mod tests {
         // On the Sunday the Cycle starts, no Workday has elapsed: the average divides by at least 1.
         let p = workday_pace(&zone, &r[..1], nov(), "2026-11-01T23:00:00");
         assert_eq!((p.elapsed_days, p.avg_daily), (0.0, 10.0));
+    }
+
+    #[test]
+    fn workday_sets_hold_the_chosen_days_of_the_week() {
+        let sun_to_thu = WorkdaySet::from_days(&[0, 1, 2, 3, 4]);
+        assert!(sun_to_thu.contains(Weekday::Sunday));
+        assert!(sun_to_thu.contains(Weekday::Thursday));
+        assert!(!sun_to_thu.contains(Weekday::Friday));
+        assert!(!sun_to_thu.contains(Weekday::Saturday));
+        assert_eq!(WorkdaySet::from_days(&[1, 2, 3, 4, 5]), WorkdaySet::MONDAY_TO_FRIDAY);
+        assert_eq!(WorkdaySet::from_days(&[]), WorkdaySet::MONDAY_TO_FRIDAY, "no days falls back to Monday to Friday");
+        assert_eq!(WorkdaySet::from_days(&[7, 9]), WorkdaySet::MONDAY_TO_FRIDAY);
+    }
+
+    #[test]
+    fn sunday_to_thursday_is_flat_on_friday_and_saturday_and_budgets_for_sunday() {
+        // November 2026 has 22 days from Sunday to Thursday: 5 Sundays, 5 Mondays and 4 each of Tuesday to Thursday.
+        let zone = TimeZone::UTC;
+        let days = PaceDays::Workdays(WorkdaySet::from_days(&[0, 1, 2, 3, 4]));
+        let at = |civil: &str| compute_in(&zone, days, &[], nov(), Some(220.0), None, local(civil, &zone), TOLERANCE);
+        assert_eq!(at("2026-11-01T12:00:00").even_pace, Some(10.0), "the Cycle starts on a Workday, Sunday");
+        assert_eq!(at("2026-11-05T23:59:00").even_pace, Some(50.0), "Thursday");
+        assert_eq!(at("2026-11-06T12:00:00").even_pace, Some(50.0), "Friday equals Thursday");
+        assert_eq!(at("2026-11-07T23:59:00").even_pace, Some(50.0), "Saturday equals Thursday");
+        assert_eq!(at("2026-11-08T00:00:00").even_pace, Some(60.0), "steps up on Sunday");
+        let friday = at("2026-11-06T12:00:00");
+        assert_eq!(friday.total_days, 22.0);
+        assert_eq!(friday.budget_day, Some(ms("2026-11-08T00:00:00Z")), "the next Workday is Sunday");
+        assert_eq!(friday.daily_budget, Some(220.0 / 17.0), "over the 17 Workdays from Sunday 8 November");
+        assert_eq!(at("2026-11-08T12:00:00").budget_day, None, "Sunday's budget is for today");
+    }
+
+    #[test]
+    fn a_four_day_week_spreads_the_allowance_over_four_days_a_week() {
+        // Monday to Thursday: 5 Mondays and 4 each of Tuesday to Thursday in November 2026.
+        let zone = TimeZone::UTC;
+        let days = PaceDays::Workdays(WorkdaySet::from_days(&[1, 2, 3, 4]));
+        let at = |civil: &str| compute_in(&zone, days, &[], nov(), Some(170.0), None, local(civil, &zone), TOLERANCE);
+        assert_eq!(at("2026-11-05T12:00:00").total_days, 17.0);
+        assert_eq!(at("2026-11-06T12:00:00").even_pace, Some(40.0), "Friday is not a Workday");
+        assert_eq!(at("2026-11-06T12:00:00").budget_day, Some(ms("2026-11-09T00:00:00Z")), "Monday");
     }
 
     #[test]
