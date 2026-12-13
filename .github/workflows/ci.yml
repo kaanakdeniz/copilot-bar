@@ -71,6 +71,7 @@ jobs:
           node-version: 24
       - run: scripts/bump-version.test.sh
       - run: scripts/sign-update.test.sh
+      - run: scripts/security-update.test.sh
 
   release-scripts:
     name: Release packaging and install scripts

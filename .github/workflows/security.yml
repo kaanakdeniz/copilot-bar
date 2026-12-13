@@ -1,0 +1,59 @@
+name: Security updates
+
+# Dependabot opens the fix, this queues it for merging and then tags a patch release.
+# The release still waits for approval before it is signed (docs/RELEASING.md).
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Queue security fixes
+    if: github.repository == 'kaanakdeniz/copilot-bar' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/security-update.sh merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  release:
+    name: Tag a security release
+    if: github.repository == 'kaanakdeniz/copilot-bar' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Holds the deploy key; only main can use it.
+    environment: automation
+    permissions:
+      contents: read
+      issues: write
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push with the built-in token would not start the release workflow.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/security-update.sh release
