@@ -2,23 +2,37 @@
 
 # CopilotBar
 
-**Your GitHub Copilot usage in the macOS menu bar, read from the logs already on your Mac.**
+**Know where your GitHub Copilot AI Credits go, and whether they'll last. Right from your macOS menu bar.**
 
-Copilot bills in AI Credits (AIC) against a monthly limit, and GitHub only shows you one total. CopilotBar shows how much you've used this month, whether you're on pace to last until the reset, and which models, projects and sessions spent it. It reads your local Copilot logs and sends nothing anywhere.
+[![Latest release](https://img.shields.io/github/v/release/kaanakdeniz/copilot-bar)](https://github.com/kaanakdeniz/copilot-bar/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/kaanakdeniz/copilot-bar)](LICENSE)
 
-<p>
-  <img src="docs/screenshots/popover-light.png" width="49%" alt="Popover in light mode, On Pace">
-  <img src="docs/screenshots/popover-dark.png" width="49%" alt="Popover in dark mode, Ahead">
-</p>
+**[Download the DMG](https://github.com/kaanakdeniz/copilot-bar/releases/latest)** · [Install with one command](#install) · [Homebrew](#homebrew) · [Security and privacy](#security-and-privacy)
 
-<img src="docs/screenshots/dashboard-overview-light.png" alt="Dashboard Overview tab in light mode">
+<img src="docs/screenshots/demo.gif" alt="CopilotBar demo: Copilot AI Credit usage and pace in the macOS menu bar">
+
+CopilotBar shows what you've used this Cycle, whether you're on pace to last until the reset, and which **projects, models and sessions** used it, from the Copilot logs already on your Mac.
+
+## Why CopilotBar
+
+- **Pace, not just a total.** See whether you're under, on or ahead of an even spread over your workdays (or every day), and how much you can use today.
+- **Project and model breakdowns.** Find the repo folder, model or session that's eating your AI Credits (AIC). Runaway sessions are flagged.
+- **Personal, Business and Enterprise plans.** Breakdowns come from local logs, not GitHub's billing API.
+- **Your own limit.** Set a monthly Allowance, or use the one that comes with your plan.
+- **Early warnings.** By default, notifications at 75%, 90% and 100%, when you get ahead of pace, and when you burn 10 AIC within an hour.
+- **Local-first.** No telemetry, no tokens, no Keychain access.
+
+It reads usage from the Copilot CLI, VS Code's Copilot agent and the Copilot App.
 
 <details>
-<summary>More screenshots</summary>
+<summary>Screenshots</summary>
 
+<img src="docs/screenshots/popover-light.png" width="49%" alt="Popover in light mode, On Pace">
+<img src="docs/screenshots/popover-dark.png" width="49%" alt="Popover in dark mode, Ahead">
 <img src="docs/screenshots/popover-expanded-light.png" width="49%" alt="Popover with Insights open: the daily chart and models">
 <img src="docs/screenshots/popover-calendar-dark.png" width="49%" alt="Calendar popover in dark mode: AIC per day, colored against Even Pace">
 
+<img src="docs/screenshots/dashboard-overview-light.png" alt="Dashboard Overview tab in light mode">
 <img src="docs/screenshots/dashboard-overview-dark.png" alt="Dashboard Overview tab in dark mode">
 <img src="docs/screenshots/dashboard-models-light.png" alt="Dashboard Models tab">
 <img src="docs/screenshots/dashboard-projects-dark.png" alt="Dashboard Projects tab in dark mode">
@@ -26,18 +40,13 @@ Copilot bills in AI Credits (AIC) against a monthly limit, and GitHub only shows
 
 </details>
 
-## What you get
-
-- **Usage at a glance.** A percent, AIC count or icon in the menu bar, optionally coloured green, orange or red by pace.
-- **Pace, not just a total.** Whether you're under, on or ahead of an even spread to the reset, and how much you can use today.
-- **Where it went.** AIC per model, per day, per project and per session, plus a calendar of the month. Runaway sessions are flagged.
-- **Alerts.** Notifications at 75%, 90% and 100%, when you get ahead of pace, and when one hour burns through 10 AIC.
-- **Every Copilot client on your Mac.** The Copilot CLI, VS Code's Copilot agent and the Copilot App.
-- **Private by design.** No telemetry, no tokens, no Keychain. The only network traffic goes through your own GitHub CLI.
-
 ## Install
 
-You need macOS 11+ and the [GitHub CLI](https://cli.github.com), signed in:
+You need macOS 11+. CopilotBar reads your usage from local logs without anything else, but it needs the [GitHub CLI](https://cli.github.com), signed in, for your plan's limit and reset date and for updates.
+
+### Install script
+
+The script needs the GitHub CLI before you run it:
 
 ```sh
 brew install gh && gh auth login
@@ -49,16 +58,38 @@ Then:
 curl -fsSL https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh | sh
 ```
 
-The [script](install.sh) downloads the latest release with `gh`, checks that it was built by this repository's release workflow (`gh attestation verify --signer-workflow`), and only then installs it into `/Applications`, or `~/Applications` if you have no admin rights. If any step fails, your current app is left as it was. Want to read it first? `curl -fsSLO https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh`, read it, then `sh install.sh`.
+The [script](install.sh) downloads the latest release with `gh`, checks that it was built by this repository's release workflow, and only then installs it into `/Applications` (or `~/Applications` without admin rights). To read it first: `curl -fsSLO https://raw.githubusercontent.com/kaanakdeniz/copilot-bar/main/install.sh`, then `sh install.sh`.
 
-After that, CopilotBar updates itself. Every update must carry a signature from this project's key.
+### Homebrew
+
+This repository is its own tap, so both commands name it:
+
+```sh
+brew tap kaanakdeniz/copilot-bar https://github.com/kaanakdeniz/copilot-bar
+brew install --cask kaanakdeniz/copilot-bar/copilot-bar
+```
+
+This also installs `gh` from Homebrew; if it isn't signed in yet, run `gh auth login`. The cask checks the DMG's SHA-256, not its build-provenance attestation, and macOS blocks the first launch as it does for a [DMG download](#dmg). Upgrading, removing and taking over an existing install: [Homebrew guide](docs/HOMEBREW.md).
+
+### DMG
+
+Download `CopilotBar_<version>_universal.dmg` (Apple Silicon and Intel) from the **[latest release](https://github.com/kaanakdeniz/copilot-bar/releases/latest)** and drag CopilotBar onto Applications.
+
+> [!IMPORTANT]
+> Releases are ad-hoc signed, **not notarized by Apple**. macOS blocks the first launch of a browser-downloaded copy. Try to open it once, then choose **System Settings → Privacy & Security → Open Anyway** (on macOS 11 and 12: **System Preferences → Security & Privacy**).
+
+To check the download, get `SHA256SUMS` from the same release and, in the folder with both files, run these (the second needs GitHub CLI 2.51 or later, signed in):
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+gh attestation verify CopilotBar_*_universal.dmg --repo kaanakdeniz/copilot-bar \
+  --signer-workflow kaanakdeniz/copilot-bar/.github/workflows/release.yml
+```
 
 <details>
-<summary>Other ways to install</summary>
+<summary>Build from source</summary>
 
-**DMG.** Download `CopilotBar_<version>_universal.dmg` from the [releases page](https://github.com/kaanakdeniz/copilot-bar/releases) and drag CopilotBar onto Applications. Releases aren't notarized, so the first launch needs **System Settings → Privacy & Security → Open Anyway**. Each release has a `SHA256SUMS` file and a build-provenance attestation you can check with `gh attestation verify <file> --repo kaanakdeniz/copilot-bar --signer-workflow kaanakdeniz/copilot-bar/.github/workflows/release.yml`.
-
-**From source.** With the Xcode Command Line Tools and Node.js 22.12+:
+With the Xcode Command Line Tools and Node.js 22.12+:
 
 ```sh
 git clone https://github.com/kaanakdeniz/copilot-bar.git && cd copilot-bar
@@ -66,6 +97,14 @@ git clone https://github.com/kaanakdeniz/copilot-bar.git && cd copilot-bar
 ```
 
 </details>
+
+## Security and privacy
+
+- **Your usage stays on your Mac.** Logs are read-only; no log content or usage data is sent anywhere. No telemetry.
+- **GitHub traffic only, through your own `gh`.** It fetches your plan data and CopilotBar releases. CopilotBar has no network code of its own and never sees a token.
+- **Signed updates.** It checks for new releases (you can turn that off) and installs one only when you click, and only if it's signed with this project's key for that version.
+
+See the [security policy](SECURITY.md) to report a vulnerability privately.
 
 ## Getting started
 
@@ -75,22 +114,26 @@ Click the Copilot icon in the menu bar. The welcome card shows how many Copilot 
 - **Right-click** gives Open Dashboard, Refresh Now, Settings, Check for Updates and Quit.
 - In the popover, **⌘I** shows the daily chart and models, **⌘K** the calendar, **⌘D** the dashboard.
 
-Your usage appears within a second from the local logs. Your plan's limit and reset date come from `gh`; if `gh` isn't ready, Settings → **Sign-in** says what to run.
+Usage comes from the local logs. Your plan's limit and reset date come from `gh`; if `gh` isn't ready, Settings → **Sign-in** says what to run.
 
 ## How it works
 
 CopilotBar reads `~/.copilot/session-state`, where Copilot clients log every call with its model, tokens and AIC. It adds your plan's limit, reset date and GitHub's own usage counter from `gh api copilot_internal/user`. Usage GitHub counted that isn't in your local logs (github.com, mobile, other machines, the cloud agent) shows as **Not in local logs**, so the totals still match GitHub's.
 
-It has no network code of its own. It runs `gh` only from `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`, never asks for or stores a token, and sends no telemetry.
+CopilotBar runs `gh` only from `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`.
 
 Details: [how it works](docs/how-it-works.md) · [glossary](GLOSSARY.md) · [design decisions](docs/adr/)
 
 ## Limitations
 
 - macOS only.
-- Releases are ad-hoc signed, not notarized. The install script avoids the Gatekeeper prompt; the DMG needs **Open Anyway** once per version.
+- Releases are ad-hoc signed, not notarized. The install script avoids the Gatekeeper prompt; a DMG or Homebrew install needs **Open Anyway** (see [DMG](#dmg)).
 - Plan data comes from an undocumented GitHub endpoint. If GitHub changes it, the limit and reset date can disappear until CopilotBar is updated. Local usage keeps working.
 - Usage outside this Mac's logs has no model, token or session detail.
+
+## Support the project
+
+If CopilotBar helps you keep an eye on your credits, a [star on GitHub](https://github.com/kaanakdeniz/copilot-bar) helps other Copilot users find it.
 
 ## Contributing
 

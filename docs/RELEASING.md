@@ -27,7 +27,7 @@ The tag starts `.github/workflows/release.yml`:
 5. **verify** checks the signature with the app's own verifier and the public key from `tauri.conf.json`, without the secrets, so a secret that doesn't match the key fails the release.
 6. **release** opens a **draft** release with the archive, its `.sig`, the DMG, `SHA256SUMS` and a build-provenance attestation.
 
-Check the draft's assets, then publish it. Installed apps see it at their next update check.
+Check the draft's assets, then publish it. Installed apps see it at their next update check. Then [update the Homebrew cask](HOMEBREW.md#updating-the-cask).
 
 ## Security releases
 
