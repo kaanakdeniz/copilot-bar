@@ -19,7 +19,7 @@
 <a href="#security-and-privacy"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/security-dark.svg"><img src="assets/readme/security-light.svg" width="200" height="52" alt="Security &amp; Privacy"></picture></a>
 </p>
 
-<p align="center"><img src="docs/screenshots/demo.gif" width="880" alt="CopilotBar demo: Copilot AI Credit usage and pace in the macOS menu bar"></p>
+<p align="center"><img src="docs/screenshots/demo.gif" width="880" alt="CopilotBar demo: the menu bar icon, AI Credit usage and pace, Insights with the daily chart and models, the calendar and the dashboard"></p>
 
 CopilotBar shows what you've used this Cycle, whether you're on pace to last until the reset, and which **projects, models and sessions** used it, from the Copilot logs already on your Mac.
 
