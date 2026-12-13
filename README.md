@@ -1,15 +1,25 @@
-<img src="assets/app-icon.png" width="80" height="80" alt="">
+<p align="center"><img src="assets/app-icon.png" width="128" height="128" alt="CopilotBar app icon"></p>
 
-# CopilotBar
+<h1 align="center">CopilotBar</h1>
 
-**Know where your GitHub Copilot AI Credits go, and whether they'll last. Right from your macOS menu bar.**
+<h3 align="center">Every AI Credit in view. Stay on pace until the reset.</h3>
 
-[![Latest release](https://img.shields.io/github/v/release/kaanakdeniz/copilot-bar)](https://github.com/kaanakdeniz/copilot-bar/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/kaanakdeniz/copilot-bar)](LICENSE)
+<p align="center">GitHub Copilot usage, right in your macOS menu bar.</p>
 
-**[Download the DMG](https://github.com/kaanakdeniz/copilot-bar/releases/latest)** · [Install with one command](#install) · [Homebrew](#homebrew) · [Security and privacy](#security-and-privacy)
+<p align="center">
+<a href="https://github.com/kaanakdeniz/copilot-bar/releases/latest"><img src="https://img.shields.io/github/v/release/kaanakdeniz/copilot-bar" alt="Latest release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/kaanakdeniz/copilot-bar" alt="License: MIT"></a>
+<a href="#install"><img src="https://img.shields.io/badge/macOS-11%2B-blue" alt="Requires macOS 11 or later"></a>
+</p>
 
-<img src="docs/screenshots/demo.gif" alt="CopilotBar demo: Copilot AI Credit usage and pace in the macOS menu bar">
+<p align="center">
+<a href="https://github.com/kaanakdeniz/copilot-bar/releases/latest"><img src="assets/readme/download-macos.svg" width="228" height="52" alt="Download for macOS"></a>
+<a href="#homebrew"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/homebrew-dark.svg"><img src="assets/readme/homebrew-light.svg" width="148" height="52" alt="Homebrew"></picture></a>
+<a href="#install-script"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/terminal-dark.svg"><img src="assets/readme/terminal-light.svg" width="133" height="52" alt="Terminal"></picture></a>
+<a href="#security-and-privacy"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/security-dark.svg"><img src="assets/readme/security-light.svg" width="200" height="52" alt="Security &amp; Privacy"></picture></a>
+</p>
+
+<p align="center"><img src="docs/screenshots/demo.gif" width="880" alt="CopilotBar demo: Copilot AI Credit usage and pace in the macOS menu bar"></p>
 
 CopilotBar shows what you've used this Cycle, whether you're on pace to last until the reset, and which **projects, models and sessions** used it, from the Copilot logs already on your Mac.
 

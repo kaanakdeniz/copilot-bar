@@ -313,3 +313,29 @@ The crates compiled into the macOS app (259), from `Cargo.lock`. `cargo deny che
 | zerovec-derive | 0.11.7 | Unicode-3.0 |
 | zlib-rs | 0.6.9 | Zlib |
 | zmij | 1.0.23 | MIT |
+
+## README artwork
+
+The buttons in [assets/readme](assets/readme) are used only by the README; the app doesn't bundle them.
+
+- **Apple logo** (`download-macos.svg`): from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.41.0, released under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/16.41.0/LICENSE.md). Apple and macOS are trademarks of Apple Inc.; CopilotBar is not affiliated with or endorsed by Apple.
+- **Button labels**: [Inter](https://github.com/rsms/inter) SemiBold, converted to outlines (no font file is included). Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter), [SIL Open Font License 1.1](https://openfontlicense.org).
+- **Homebrew, Terminal and Security & Privacy icons**: `beer`, `square-terminal` and `shield-check` from [Lucide](https://github.com/lucide-icons/lucide) 1.91.0, under the license below.
+
+```
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
