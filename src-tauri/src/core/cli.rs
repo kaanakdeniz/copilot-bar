@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 pub const NANO_PER_CREDIT: f64 = 1_000_000_000.0;
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_WORKSPACE_BYTES: u64 = 1024 * 1024;
 const TRACKED_EVENT_TYPES: [&str; 7] = [
     "session.usage_record",
     "session.start",
@@ -33,13 +34,19 @@ pub fn session_files(root: &Path) -> Vec<PathBuf> {
 pub fn parse_file(path: &Path) -> Vec<UsageRecord> {
     let Ok(file) = File::open(path) else { return vec![] };
     let dir = path.parent().unwrap_or(Path::new(""));
-    let mut ws = std::fs::read_to_string(dir.join("workspace.yaml"))
-        .map(|y| WorkspaceYaml::parse(&y))
-        .unwrap_or_default();
+    let mut ws = read_workspace(&dir.join("workspace.yaml")).map(|y| WorkspaceYaml::parse(&y)).unwrap_or_default();
     if ws.id.is_none() {
         ws.id = dir.file_name().map(|s| s.to_string_lossy().to_string());
     }
     parse_reader(BufReader::new(file), &ws)
+}
+
+// A device, pipe or oversized file is ignored rather than read into memory.
+fn read_workspace(path: &Path) -> Option<String> {
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_WORKSPACE_BYTES) {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
 }
 
 pub fn parse(text: &str, fallback_session: &str) -> Vec<UsageRecord> {
@@ -662,6 +669,22 @@ mod tests {
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].id, "log:x:c3");
         assert_eq!(recs[0].aic, Some(0.05));
+    }
+
+    #[test]
+    fn an_oversized_or_non_regular_workspace_yaml_is_not_read() {
+        let dir = std::env::temp_dir().join(format!("copilotbar-workspace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("workspace.yaml");
+        std::fs::write(&path, "id: a\n").unwrap();
+        assert_eq!(read_workspace(&path).as_deref(), Some("id: a\n"));
+        std::fs::File::create(&path).unwrap().set_len(MAX_WORKSPACE_BYTES + 1).unwrap();
+        assert_eq!(read_workspace(&path), None);
+        std::fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", &path).unwrap();
+        assert_eq!(read_workspace(&path), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
