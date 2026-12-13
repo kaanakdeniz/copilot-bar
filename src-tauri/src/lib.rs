@@ -161,8 +161,8 @@ fn update_tray(app: &AppHandle, snap: &Snapshot) {
     let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
     let numbers = locale::Locale::new(&snap.locale_in_use);
     let l = tray::look(&snap.settings, &snap.pace, dark, numbers.numbers());
-    log_failure("set tray icon", t.set_icon(l.icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height))));
-    log_failure("set tray template", t.set_icon_as_template(l.template));
+    let icon = l.icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height));
+    log_failure("set tray icon", if l.template { t.set_icon_templated(icon) } else { t.set_icon(icon) });
     log_failure("set tray title", t.set_title(l.title.as_deref()));
     log_failure("set tray tooltip", t.set_tooltip(Some(&l.tooltip)));
 }
@@ -817,7 +817,8 @@ pub fn run() {
             let initial = tray::look(&s0, &initial_snap.pace, dark, initial_locale.numbers());
             let mut tray = TrayIconBuilder::with_id(TRAY_ID);
             if let Some(i) = initial.icon {
-                tray = tray.icon(tauri::image::Image::new_owned(i.rgba, i.width, i.height)).icon_as_template(initial.template);
+                let image = tauri::image::Image::new_owned(i.rgba, i.width, i.height);
+                tray = if initial.template { tray.icon_templated(image) } else { tray.icon(image) };
             }
             tray
                 .tooltip("Copilot usage")
