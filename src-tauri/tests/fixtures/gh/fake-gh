@@ -1,12 +1,17 @@
 #!/bin/sh
 # A stand-in for the GitHub CLI in tests. It answers `gh api copilot_internal/user` and
 # `gh api repos/<owner>/<name>/releases?per_page=100` the way the real gh does for the scenario named in the
-# `scenario` file next to it, and fails on any other arguments. Each run's arguments are appended to `calls`.
+# `scenario` file next to it (offline-once fails one run as offline, then behaves as ok), and fails on any other arguments. Each run's arguments are appended to `calls`.
 # `gh release download <tag> --repo <repo> --pattern <name>... --dir <dir>` copies each named file that exists in
 # the `assets` directory next to it into <dir>, and fails like gh when none of them does.
 here=$(cd "$(dirname "$0")" && pwd)
 scenario=$(cat "$here/scenario")
 echo "$*" >> "$here/calls"
+# offline-once: this run fails as offline, the next ones succeed.
+if [ "$scenario" = offline-once ]; then
+  echo ok > "$here/scenario"
+  scenario=offline
+fi
 
 api="api --hostname github.com -H Accept: application/vnd.github+json -H X-GitHub-Api-Version: 2026-03-10"
 case "$*" in

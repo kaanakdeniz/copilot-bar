@@ -244,3 +244,13 @@ table.data tr.total-row td { font-weight: 600; border-bottom: 1px solid var(--li
 details.advanced > summary { cursor: pointer; list-style: none; }
 details.advanced > summary::before { content: "▸ "; color: var(--faint); }
 details.advanced[open] > summary::before { content: "▾ "; }
+
+/* Update window: one status line and a bar, from download to restart. */
+html.update-window, html.update-window body { overflow: hidden; }
+.update-pane { display: grid; gap: 16px; padding: 22px 22px 20px; user-select: none; -webkit-user-select: none; }
+.update-head { display: flex; gap: 14px; align-items: center; }
+.update-text { display: grid; gap: 3px; min-width: 0; }
+.update-detail { font-size: 12px; color: var(--muted); user-select: text; -webkit-user-select: text; }
+.update-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.update-bar-fill { height: 100%; border-radius: 3px; background: var(--accent-fill); transition: width 400ms var(--ease-out); }
+.update-actions { display: flex; gap: 8px; justify-content: flex-end; }

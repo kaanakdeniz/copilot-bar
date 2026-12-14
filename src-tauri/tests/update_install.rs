@@ -90,7 +90,7 @@ impl Machine {
     }
 
     fn updater(&self, key: &Key) -> Updater {
-        Updater::new(Gh::at(self.dir.join("bin/gh")), Some(REPO), "1.2.0").with_public_key(&key.public())
+        Updater::new(Gh::at(self.dir.join("bin/gh")), Some(REPO), "1.2.0").with_public_key(&key.public()).with_retry_pause(std::time::Duration::ZERO)
     }
 
     async fn install(&self, key: &Key) -> Result<Installed, String> {
@@ -277,6 +277,76 @@ async fn a_failed_download_installs_nothing_and_says_why() {
 
     let message = assert_refused(&m, &key).await;
     assert!(message.contains("Couldn't download") && message.contains("Can't reach GitHub"), "{message}");
+    assert_eq!(m.calls().len(), 3, "a network failure is tried three times");
+}
+
+#[tokio::test]
+async fn a_download_that_fails_once_is_tried_again() {
+    let m = Machine::new();
+    let key = Key::generate();
+    let archive = m.publish_archive("1.3.0", "new binary");
+    m.publish_signature(&key.sign(&archive));
+    std::fs::write(m.dir.join("bin/scenario"), "offline-once").unwrap();
+
+    m.install(&key).await.expect("installs on the second try");
+
+    assert_eq!(binary_of(&m.installed()), "new binary");
+    assert_eq!(m.calls().len(), 2);
+}
+
+#[tokio::test]
+async fn a_signed_out_gh_is_not_tried_again() {
+    let m = Machine::new();
+    let key = Key::generate();
+    let archive = m.publish_archive("1.3.0", "new binary");
+    m.publish_signature(&key.sign(&archive));
+    std::fs::write(m.dir.join("bin/scenario"), "signed-out").unwrap();
+
+    assert_refused(&m, &key).await;
+    assert_eq!(m.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn an_app_without_its_program_installs_nothing() {
+    let m = Machine::new();
+    let key = Key::generate();
+    let src = m.dir.join("build-noprogram");
+    write_app(&src.join("CopilotBar.app"), "1.3.0", "x");
+    std::fs::remove_file(src.join("CopilotBar.app/Contents/MacOS/copilot-bar")).unwrap();
+    let archive = m.dir.join("bin/assets/CopilotBar.app.tar.gz");
+    let ok = std::process::Command::new("/usr/bin/tar")
+        .env("COPYFILE_DISABLE", "1")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&src)
+        .arg("CopilotBar.app")
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    m.publish_signature(&key.sign(&std::fs::read(&archive).unwrap()));
+
+    let message = assert_refused(&m, &key).await;
+    assert!(message.contains("has no program"), "{message}");
+}
+
+#[tokio::test]
+async fn folders_left_by_an_interrupted_install_are_cleared() {
+    let m = Machine::new();
+    let key = Key::generate();
+    let archive = m.publish_archive("1.3.0", "new binary");
+    m.publish_signature(&key.sign(&archive));
+    for leftover in [".CopilotBar-update-1-2-3", ".CopilotBar-write-test-1-2-3"] {
+        write_app(&m.applications().join(leftover).join("previous.app"), "1.1.0", "older binary");
+    }
+    std::fs::create_dir_all(m.applications().join("Other.app")).unwrap();
+
+    m.install(&key).await.expect("installs");
+
+    let mut names: Vec<_> = std::fs::read_dir(m.applications()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["CopilotBar.app", "Other.app"], "other apps stay");
 }
 
 #[tokio::test]

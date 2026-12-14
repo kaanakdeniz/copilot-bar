@@ -3,12 +3,14 @@ import { createRoot } from "react-dom/client";
 import { inTauri } from "./backend";
 import Dashboard from "./Dashboard";
 import Popover from "./Popover";
+import UpdateWindow from "./UpdateWindow";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "popover";
 const root = document.documentElement;
 if (view === "popover") root.classList.add("popover");
+if (view === "update") root.classList.add("update-window");
 if (!inTauri) root.classList.add("preview");
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -31,6 +33,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 async function appFor(): Promise<ComponentType> {
   if (view === "dashboard") return Dashboard;
+  if (view === "update") return UpdateWindow;
   if (inTauri) return Popover;
   if (!import.meta.env.DEV) return Popover;
   if (view === "studio") return (await import("./dev/Studio")).default;

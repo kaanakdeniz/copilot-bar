@@ -60,6 +60,8 @@ function updateResult(update: UpdateState, onOpen: () => void): { text: string; 
       return { text: `Downloading CopilotBar ${update.version}…` };
     case "installing":
       return { text: `Installing CopilotBar ${update.version}…` };
+    case "restarting":
+      return { text: `Restarting into CopilotBar ${update.version}…` };
     case "error":
       return { text: update.message, problem: true, action: update.url ? <button className="btn" onClick={onOpen}>Open the release page</button> : undefined };
     default:
@@ -67,7 +69,7 @@ function updateResult(update: UpdateState, onOpen: () => void): { text: string; 
   }
 }
 
-export const isUpdateBusy = (u: UpdateState) => u.state === "checking" || u.state === "downloading" || u.state === "installing";
+export const isUpdateBusy = (u: UpdateState) => u.state === "checking" || u.state === "downloading" || u.state === "installing" || u.state === "restarting";
 
 export function UpdatesSection({ version, update, autoCheck, onCheck, onAutoCheck, onOpen }: {
   version: string; update: UpdateState; autoCheck: boolean; onCheck: () => void; onAutoCheck: (v: boolean) => void; onOpen: () => void;

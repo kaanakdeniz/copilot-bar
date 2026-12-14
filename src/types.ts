@@ -116,6 +116,7 @@ export type UpdateState =
   | { state: "available"; version: string; url: string }
   | { state: "downloading"; version: string }
   | { state: "installing"; version: string }
+  | { state: "restarting"; version: string }
   | { state: "error"; message: string; url: string | null };
 
 export type SignIn =

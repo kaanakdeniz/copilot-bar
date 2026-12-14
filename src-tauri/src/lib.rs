@@ -21,8 +21,15 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Physical
 use tauri_plugin_autostart::ManagerExt;
 
 const TRAY_ID: &str = "copilot";
+/// tauri.conf.json's identifier.
+const BUNDLE_ID: &str = "dev.copilotbar";
 const POPOVER: &str = "popover";
 const DASHBOARD: &str = "dashboard";
+const UPDATE_WINDOW: &str = "update";
+const UPDATE_WINDOW_WIDTH: f64 = 380.0;
+const UPDATE_WINDOW_HEIGHT: f64 = 150.0;
+/// Long enough to read "Restarting…" before the app quits.
+const RESTART_PAUSE: Duration = Duration::from_millis(900);
 const SECONDS_PER_MINUTE: u64 = 60;
 const LOCAL_REREAD_EVERY: Duration = Duration::from_secs(60);
 const REOPEN_GUARD: Duration = Duration::from_millis(250);
@@ -161,10 +168,33 @@ fn update_tray(app: &AppHandle, snap: &Snapshot) {
     let dark = app.state::<AppState>().dark_mode.load(Ordering::Relaxed);
     let numbers = locale::Locale::new(&snap.locale_in_use);
     let l = tray::look(&snap.settings, &snap.pace, dark, numbers.numbers());
-    let icon = l.icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height));
-    log_failure("set tray icon", if l.template { t.set_icon_templated(icon) } else { t.set_icon(icon) });
+    apply_tray_look(&t, l);
+}
+
+fn apply_tray_look(t: &tauri::tray::TrayIcon, l: tray::TrayLook) {
+    log_failure("set tray icon", set_tray_icon(t, l.icon, l.template));
     log_failure("set tray title", t.set_title(l.title.as_deref()));
     log_failure("set tray tooltip", t.set_tooltip(Some(&l.tooltip)));
+}
+
+/// Tauri hands tray-icon its images at one pixel per point, which tray-icon 0.27 draws at
+/// 36 pt and then shrinks to the 22 pt cap: too big. Going to tray-icon directly lets the
+/// 36 px icon say it is 2x, so it is drawn at 18 pt like the system's own items.
+#[cfg(target_os = "macos")]
+fn set_tray_icon(t: &tauri::tray::TrayIcon, icon: Option<tray::Icon>, template: bool) -> Result<(), String> {
+    let icon = icon
+        .map(|i| tray_icon::Icon::from_rgba_with_scale(i.rgba, i.width, i.height, tray::ICON_SCALE))
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    t.with_inner_tray_icon(move |inner| if template { inner.set_icon_templated(icon) } else { inner.set_icon(icon) })
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_tray_icon(t: &tauri::tray::TrayIcon, icon: Option<tray::Icon>, template: bool) -> Result<(), String> {
+    let icon = icon.map(|i| tauri::image::Image::new_owned(i.rgba, i.width, i.height));
+    if template { t.set_icon_templated(icon) } else { t.set_icon(icon) }.map_err(|e| e.to_string())
 }
 
 fn system_dark_mode() -> bool {
@@ -304,6 +334,7 @@ async fn install_update(app: &AppHandle, version: &str) {
         *u = UpdateState::Downloading { version: version.into() };
     }
     publish_update(app, UpdateState::Downloading { version: version.into() });
+    log_failure("open update window", open_update_window(app));
     let result = async {
         let running = running_bundle().ok_or("This copy of CopilotBar isn't running from an app bundle, so it can't update itself.")?;
         let user_applications = dirs::home_dir().ok_or("Can't find your home folder.")?.join("Applications");
@@ -324,6 +355,8 @@ async fn install_update(app: &AppHandle, version: &str) {
                     &format!("{folder} isn't writable, so the update went to your own Applications folder. The old copy is still in {folder}."),
                 );
             }
+            publish_update(app, UpdateState::Restarting { version: version.into() });
+            tokio::time::sleep(RESTART_PAUSE).await;
             if let Err(e) = relaunch(&installed.bundle) {
                 publish_update(app, st.updater.failed(format!("CopilotBar {version} is installed, but couldn't relaunch ({e}). Quit and open it again.")));
                 return;
@@ -342,11 +375,24 @@ fn running_bundle() -> Option<PathBuf> {
     exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf)
 }
 
+/// Opens `bundle` once this process has quit. The helper runs in its own process group:
+/// launchd ends the whole group of a job that exits (as CopilotBar started at login by its
+/// LaunchAgent is), which killed the helper before it could open the new version.
 fn relaunch(bundle: &Path) -> std::io::Result<()> {
-    let script = r#"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep 0.2; done; exec /usr/bin/open "$2""#;
+    use std::os::unix::process::CommandExt;
+    // Waits for this process to quit (at most a minute), then opens the new app, trying
+    // again and finally by bundle ID in case LaunchServices hasn't caught up with it yet.
+    let script = r#"
+        n=0
+        while /bin/kill -0 "$1" 2>/dev/null && [ "$n" -lt 300 ]; do /bin/sleep 0.2; n=$((n + 1)); done
+        for _ in 1 2 3; do /usr/bin/open "$2" && exit 0; /bin/sleep 1; done
+        exec /usr/bin/open -b "$3"
+    "#;
     std::process::Command::new("/bin/sh")
+        .process_group(0)
         .args(["-c", script, "copilotbar-relaunch", &std::process::id().to_string()])
         .arg(bundle)
+        .arg(BUNDLE_ID)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -474,6 +520,29 @@ fn set_dev_dock_icon() {
         // SAFETY: `mtm` proves this runs on the main thread, as AppKit requires; set_dev_dock_icon runs from Tauri's setup.
         unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&img)) };
     }
+}
+
+/// A small window that follows an update from download to restart, so the app doesn't
+/// just vanish from the menu bar while it replaces itself.
+fn open_update_window(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(p) = app.get_webview_window(POPOVER) {
+        let _ = p.hide();
+    }
+    if let Some(w) = app.get_webview_window(UPDATE_WINDOW) {
+        w.show()?;
+        return w.set_focus();
+    }
+    let w = WebviewWindowBuilder::new(app, UPDATE_WINDOW, WebviewUrl::App("index.html?view=update".into()))
+        .title("Updating CopilotBar")
+        .inner_size(UPDATE_WINDOW_WIDTH, UPDATE_WINDOW_HEIGHT)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .center()
+        .build()?;
+    w.set_focus()
 }
 
 fn known_dashboard_tab(tab: &str) -> &'static str {
@@ -815,12 +884,10 @@ pub fn run() {
             let initial_snap = Collector::default().snapshot(&s0);
             let initial_locale = locale::Locale::new(&initial_snap.locale_in_use);
             let initial = tray::look(&s0, &initial_snap.pace, dark, initial_locale.numbers());
-            let mut tray = TrayIconBuilder::with_id(TRAY_ID);
-            if let Some(i) = initial.icon {
-                let image = tauri::image::Image::new_owned(i.rgba, i.width, i.height);
-                tray = if initial.template { tray.icon_templated(image) } else { tray.icon(image) };
-            }
-            tray
+            // The icon is set once the event loop runs, through apply_tray_look, so it gets
+            // its Retina scale; the title holds the item's place until then.
+            TrayIconBuilder::with_id(TRAY_ID)
+                .title(initial.title.as_deref().unwrap_or("Copilot"))
                 .tooltip("Copilot usage")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -857,6 +924,12 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            let tray_handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if let Some(t) = tray_handle.tray_by_id(TRAY_ID) {
+                    apply_tray_look(&t, initial);
+                }
+            });
 
             apply_hotkey(app.handle(), &s0.hotkey);
             reconcile_autostart(app.handle());
