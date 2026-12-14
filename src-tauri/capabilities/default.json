@@ -1,10 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Popover and dashboard windows",
-  "windows": ["popover", "dashboard"],
+  "description": "Popover, dashboard and update windows",
+  "windows": ["popover", "dashboard", "update"],
   "permissions": [
     "core:default",
+    "core:window:allow-close",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled"

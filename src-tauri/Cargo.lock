@@ -546,6 +546,7 @@ dependencies = [
  "dirs 7.0.0",
  "jiff",
  "kurbo",
+ "libc",
  "minisign",
  "minisign-verify",
  "objc2",
@@ -565,6 +566,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tiny-skia",
  "tokio",
+ "tray-icon",
  "window-vibrancy",
 ]
 

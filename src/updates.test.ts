@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { UpdatesSection } from "./components";
+import { updateProgress } from "./UpdateWindow";
 import type { UpdateState } from "./types";
 
 const noop = () => {};
@@ -13,7 +14,7 @@ const buttons = (update: UpdateState) =>
 
 describe("Settings' Updates section", () => {
   it("shows the running version and the automatic-check switch in every state", () => {
-    for (const u of [{ state: "idle" }, { state: "checking" }, { state: "upToDate" }, { state: "available", version: "1.3.0", url: "u" }, { state: "downloading", version: "1.3.0" }, { state: "installing", version: "1.3.0" }, { state: "error", message: "x", url: null }] as UpdateState[]) {
+    for (const u of [{ state: "idle" }, { state: "checking" }, { state: "upToDate" }, { state: "available", version: "1.3.0", url: "u" }, { state: "downloading", version: "1.3.0" }, { state: "installing", version: "1.3.0" }, { state: "restarting", version: "1.3.0" }, { state: "error", message: "x", url: null }] as UpdateState[]) {
       expect(text(u)).toContain("CopilotBar 1.2.0");
       expect(text(u)).toContain("Automatically check for updates");
     }
@@ -62,5 +63,27 @@ describe("Settings' Updates section", () => {
   });
   it("error without a known release page has no link", () => {
     expect(buttons({ state: "error", message: "No repository", url: null })).toEqual(["Check for Updates"]);
+  });
+});
+
+describe("Settings' Updates section while restarting", () => {
+  it("says so and can't be started twice", () => {
+    const u: UpdateState = { state: "restarting", version: "1.3.0" };
+    expect(text(u)).toContain("Restarting into CopilotBar 1.3.0…");
+    expect(buttons(u)).toEqual(["Check for Updates (disabled)"]);
+  });
+});
+
+describe("the update window", () => {
+  it("moves forward from download to restart", () => {
+    const steps = (["downloading", "installing", "restarting"] as const).map((state) => updateProgress({ state, version: "1.3.0" }));
+    expect(steps.map((s) => s.step)).toEqual([1, 2, 3]);
+    expect(steps.every((s) => !s.failed)).toBe(true);
+    expect(steps[0].title).toBe("Updating to CopilotBar 1.3.0");
+    expect(steps[2].detail).toContain("back in the menu bar");
+  });
+  it("shows why an update failed", () => {
+    const p = updateProgress({ state: "error", message: "Couldn't download the update: offline", url: null });
+    expect(p).toMatchObject({ failed: true, step: null, detail: "Couldn't download the update: offline" });
   });
 });

@@ -27,6 +27,7 @@ pub fn menu(update: &crate::core::updater::UpdateState) -> Vec<Entry> {
         UpdateState::Available { version, .. } => out.push(item("update", &format!("Update to {version}"), None, true)),
         UpdateState::Downloading { version } => out.push(item("update", &format!("Downloading {version}…"), None, false)),
         UpdateState::Installing { version } => out.push(item("update", &format!("Installing {version}…"), None, false)),
+        UpdateState::Restarting { version } => out.push(item("update", &format!("Restarting into {version}…"), None, false)),
         _ => {}
     }
     out.push(match update {
@@ -166,6 +167,8 @@ struct Canvas {
 const UNITS: f32 = 16.0;
 const ICON_PX: f32 = 36.0;
 const SCALE: f32 = ICON_PX / UNITS;
+/// Pixels per point of the tray icon: 36 px are drawn at 18 pt, sharp on Retina.
+pub const ICON_SCALE: f64 = 2.0;
 
 impl Canvas {
     fn new() -> Canvas {
@@ -547,6 +550,8 @@ mod tests {
         assert_eq!(labels(&downloading), ["Open Dashboard…", "Refresh Now", "Settings…", "-", "(Downloading 1.3.0…)", "(Check for Updates…)", "-", "Quit CopilotBar"]);
         let installing = UpdateState::Installing { version: "1.3.0".into() };
         assert_eq!(labels(&installing), ["Open Dashboard…", "Refresh Now", "Settings…", "-", "(Installing 1.3.0…)", "(Check for Updates…)", "-", "Quit CopilotBar"]);
+        let restarting = UpdateState::Restarting { version: "1.3.0".into() };
+        assert_eq!(labels(&restarting), ["Open Dashboard…", "Refresh Now", "Settings…", "-", "(Restarting into 1.3.0…)", "(Check for Updates…)", "-", "Quit CopilotBar"]);
     }
 
     #[test]
