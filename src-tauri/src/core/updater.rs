@@ -296,7 +296,6 @@ fn remove_leftovers(folder: &Path) {
         }
     }
 }
-}
 
 /// Unpacks with the system tar, which refuses absolute paths, `..` and writes through symlinks.
 fn unpack(archive: &[u8], into: &Path) -> Result<(), String> {
